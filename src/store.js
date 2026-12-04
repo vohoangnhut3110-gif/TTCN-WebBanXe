@@ -1,0 +1,421 @@
+import { useSyncExternalStore } from "react";
+const K = "neuralAutoDB";
+const day = (n) => {
+  const d = new Date();
+  d.setDate(d.getDate() + n);
+  return d.toISOString().slice(0, 10);
+};
+export const uid = () => Math.random().toString(36).slice(2, 8);
+export const TECHS = ["Phạm Tuấn", "Võ Long", "Đặng Hải"];
+export const ROLE_LABELS = {
+  admin: "Quản trị viên",
+  sales: "Nhân viên kinh doanh",
+  technician: "Kỹ thuật viên",
+  accountant: "Nhân viên kế toán",
+  parts: "Nhân viên phụ tùng",
+  customer: "Khách hàng",
+};
+const L = (name, phone, car, status, owner, src, note, d) => ({
+  id: uid(),
+  name,
+  phone,
+  car,
+  status,
+  owner,
+  src,
+  note,
+  date: day(d),
+});
+const seed = {
+  staff: [
+    {
+      id: "s1",
+      name: "Trần Minh Khoa",
+      email: "sales@neuralauto.vn",
+      password: "sales123",
+      role: "sales",
+    },
+    {
+      id: "s2",
+      name: "Lê Thu Hà",
+      email: "ha@neuralauto.vn",
+      password: "sales123",
+      role: "sales",
+    },
+    {
+      id: "a1",
+      name: "Quản trị viên",
+      email: "admin@neuralauto.vn",
+      password: "admin123",
+      role: "admin",
+    },
+    {
+      id: "t1",
+      name: "Phạm Tuấn",
+      email: "tuan@neuralauto.vn",
+      password: "tech123",
+      role: "technician",
+    },
+    {
+      id: "t2",
+      name: "Võ Long",
+      email: "long@neuralauto.vn",
+      password: "tech123",
+      role: "technician",
+    },
+    {
+      id: "t3",
+      name: "Đặng Hải",
+      email: "hai@neuralauto.vn",
+      password: "tech123",
+      role: "technician",
+    },
+    {
+      id: "ac1",
+      name: "Nguyễn Thu Trang",
+      email: "ketoan@neuralauto.vn",
+      password: "acc123",
+      role: "accountant",
+    },
+    {
+      id: "p1",
+      name: "Hoàng Minh Đức",
+      email: "phutung@neuralauto.vn",
+      password: "parts123",
+      role: "parts",
+    },
+  ],
+  parts: [
+    {
+      id: "pt1",
+      name: "Lọc dầu động cơ",
+      sku: "FO-001",
+      category: "Lọc & Bảo dưỡng",
+      price: 450000,
+      stock: 48,
+      minStock: 15,
+      unit: "cái",
+    },
+    {
+      id: "pt2",
+      name: "Má phanh trước (bộ)",
+      sku: "BP-F01",
+      category: "Phanh",
+      price: 1850000,
+      stock: 12,
+      minStock: 8,
+      unit: "bộ",
+    },
+    {
+      id: "pt3",
+      name: "Bugi iridium",
+      sku: "SP-IR2",
+      category: "Đánh lửa",
+      price: 320000,
+      stock: 6,
+      minStock: 10,
+      unit: "cái",
+    },
+    {
+      id: "pt4",
+      name: "Dầu nhớt 5W-30 (4L)",
+      sku: "OL-5W30",
+      category: "Dầu nhớt",
+      price: 890000,
+      stock: 35,
+      minStock: 20,
+      unit: "can",
+    },
+    {
+      id: "pt5",
+      name: "Lọc gió động cơ",
+      sku: "AF-001",
+      category: "Lọc & Bảo dưỡng",
+      price: 280000,
+      stock: 3,
+      minStock: 10,
+      unit: "cái",
+    },
+    {
+      id: "pt6",
+      name: "Camera hành trình 4K",
+      sku: "CAM-4K",
+      category: "Điện tử",
+      price: 3490000,
+      stock: 9,
+      minStock: 5,
+      unit: "bộ",
+    },
+    {
+      id: "pt7",
+      name: "Mâm hợp kim Aero 19\"",
+      sku: "WH-A19",
+      category: "Ngoại thất",
+      price: 18900000,
+      stock: 4,
+      minStock: 2,
+      unit: "bộ",
+    },
+    {
+      id: "pt8",
+      name: "Ắc quy AGM 70Ah",
+      sku: "BAT-AGM70",
+      category: "Điện",
+      price: 2650000,
+      stock: 7,
+      minStock: 4,
+      unit: "cái",
+    },
+  ],
+  partMovements: [
+    {
+      id: "mv1",
+      partId: "pt1",
+      type: "in",
+      qty: 20,
+      note: "Nhập kho từ NCC",
+      by: "Hoàng Minh Đức",
+      date: day(-5),
+    },
+    {
+      id: "mv2",
+      partId: "pt5",
+      type: "out",
+      qty: 2,
+      note: "Xuất cho lịch bảo dưỡng",
+      by: "Phạm Tuấn",
+      date: day(-1),
+    },
+    {
+      id: "mv3",
+      partId: "pt3",
+      type: "out",
+      qty: 4,
+      note: "Xuất cho lịch sửa chữa",
+      by: "Võ Long",
+      date: day(0),
+    },
+  ],
+  leads: [
+    L(
+      "Nguyễn Hoàng Nam",
+      "0903 111 222",
+      "Apex GT-R",
+      "Đã đặt cọc",
+      "Trần Minh Khoa",
+      "Website",
+      "Muốn lái thử cuối tuần",
+      -34,
+    ),
+    L(
+      "Phạm Quỳnh Anh",
+      "0912 333 444",
+      "Lumen E7",
+      "Đã đặt cọc",
+      "Lê Thu Hà",
+      "Facebook",
+      "Quan tâm trạm sạc tại nhà",
+      -21,
+    ),
+    L(
+      "Võ Đức Thịnh",
+      "0938 555 666",
+      "Terra X5",
+      "Hoàn tất",
+      "Trần Minh Khoa",
+      "Giới thiệu",
+      "Đã nhận xe",
+      -75,
+    ),
+    L(
+      "Đỗ Thanh Mai",
+      "0977 777 888",
+      "Apex GT-R",
+      "Đang tư vấn",
+      "Lê Thu Hà",
+      "Website",
+      "So sánh với đối thủ",
+      -6,
+    ),
+    L(
+      "Lý Gia Bảo",
+      "0868 999 000",
+      "Terra X5",
+      "Đã liên hệ",
+      "Trần Minh Khoa",
+      "Hotline",
+      "Hẹn gọi lại thứ Hai",
+      -3,
+    ),
+    L(
+      "Bùi Khánh Linh",
+      "0945 121 212",
+      "Lumen E7",
+      "Mới",
+      "",
+      "Website",
+      "",
+      -1,
+    ),
+    L(
+      "Trịnh Quốc Việt",
+      "0901 343 434",
+      "Apex GT-R",
+      "Mất",
+      "Lê Thu Hà",
+      "Facebook",
+      "Chọn hãng khác",
+      -40,
+    ),
+  ],
+  deposits: [],
+  repairs: [],
+};
+const lid = (n) => seed.leads.find((l) => l.name.includes(n)).id;
+seed.deposits = [
+  {
+    id: uid(),
+    leadId: lid("Hoàng Nam"),
+    customer: "Nguyễn Hoàng Nam",
+    car: "Apex GT-R",
+    amount: 200000000,
+    status: "Đã nhận",
+    owner: "Trần Minh Khoa",
+    date: day(-30),
+  },
+  {
+    id: uid(),
+    leadId: lid("Quỳnh Anh"),
+    customer: "Phạm Quỳnh Anh",
+    car: "Lumen E7",
+    amount: 150000000,
+    status: "Chờ xác nhận",
+    owner: "Lê Thu Hà",
+    date: day(-2),
+  },
+  {
+    id: uid(),
+    leadId: lid("Đức Thịnh"),
+    customer: "Võ Đức Thịnh",
+    car: "Terra X5",
+    amount: 120000000,
+    status: "Đã nhận",
+    owner: "Trần Minh Khoa",
+    date: day(-70),
+  },
+];
+const R = (customer, phone, car, service, d, time, tech, status, cost) => ({
+  id: uid(),
+  customer,
+  phone,
+  car,
+  service,
+  date: day(d),
+  time,
+  tech,
+  status,
+  cost,
+  note: "",
+});
+seed.repairs = [
+  R(
+    "Võ Đức Thịnh",
+    "0938 555 666",
+    "Terra X5",
+    "Bảo dưỡng định kỳ",
+    0,
+    "09:00",
+    "Phạm Tuấn",
+    "Đang sửa",
+    3200000,
+  ),
+  R(
+    "Mai Văn Tài",
+    "0909 456 789",
+    "Apex GT-R",
+    "Kiểm tra phanh & lốp",
+    0,
+    "14:00",
+    "Võ Long",
+    "Đã xác nhận",
+    5600000,
+  ),
+  R(
+    "Hồ Ngọc Diệp",
+    "0933 222 111",
+    "Lumen E7",
+    "Lắp đặt phụ kiện",
+    1,
+    "10:30",
+    "Đặng Hải",
+    "Chờ xác nhận",
+    4800000,
+  ),
+  R(
+    "Châu Minh Quân",
+    "0988 654 321",
+    "Terra X5",
+    "Kiểm tra động cơ",
+    3,
+    "08:30",
+    "Phạm Tuấn",
+    "Chờ xác nhận",
+    2500000,
+  ),
+  R(
+    "Lâm Bích Ngọc",
+    "0919 808 080",
+    "Apex GT-R",
+    "Bảo dưỡng định kỳ",
+    -9,
+    "15:00",
+    "Võ Long",
+    "Hoàn thành",
+    6900000,
+  ),
+  R(
+    "Tạ Quang Huy",
+    "0966 010 101",
+    "Terra X5",
+    "Kiểm tra phanh & lốp",
+    -35,
+    "11:00",
+    "Đặng Hải",
+    "Hoàn thành",
+    4100000,
+  ),
+  R(
+    "Đinh Thị Hoa",
+    "0944 505 505",
+    "Lumen E7",
+    "Khác",
+    -2,
+    "16:00",
+    "Phạm Tuấn",
+    "Hủy",
+    0,
+  ),
+];
+let db = (() => {
+  try {
+    return JSON.parse(localStorage.getItem(K)) || seed;
+  } catch {
+    return seed;
+  }
+})();
+const subs = new Set();
+export const getDB = () => db;
+export const save = (n) => {
+  db = n;
+  try {
+    localStorage.setItem(K, JSON.stringify(n));
+  } catch {}
+  subs.forEach((f) => f());
+};
+export const mut = (k, fn) => save({ ...db, [k]: fn(db[k]) });
+export const useDB = () =>
+  useSyncExternalStore(
+    (f) => (subs.add(f), () => subs.delete(f)),
+    () => db,
+  );
+export const resetDB = () => save(seed);

@@ -1,0 +1,17 @@
+
+node_modules/
+
+.env
+.env.*
+server/.env
+server/.env.*
+
+!.env.example
+!server/.env.example
+
+dist/
+build/
+
+*.log
+.DS_Store
+Thumbs.db

@@ -1,0 +1,1743 @@
+import { useState, useEffect } from "react";
+import { AnimatePresence, motion } from "motion/react";
+import {
+  Menu as MenuIcon,
+  X,
+  Plus,
+  Minus,
+  ArrowUpRight,
+  ChevronRight,
+  Search,
+  UserRound,
+  ShoppingBag,
+  CalendarDays,
+  Wrench,
+  Phone,
+  Mail,
+  MapPin,
+  CheckCircle2,
+  Gauge,
+  ShieldCheck,
+  Zap,
+  Trash2,
+  Fuel,
+  Cog,
+  Users,
+  Tag,
+  Bookmark,
+  Layers,
+} from "lucide-react";
+import Header from "./components/Header.jsx";
+import HeroLeft from "./components/HeroLeft.jsx";
+import HeroRight from "./components/HeroRight.jsx";
+import ParcelBox from "./components/ParcelBox.jsx";
+import Pings from "./components/Pings.jsx";
+import FloatingIcons from "./components/FloatingIcons.jsx";
+import Staff from "./components/Staff.jsx";
+import AdminProductManager from "./components/AdminProductManager.jsx";
+import { mut, uid } from "./store.js";
+import { useDeliveryScene } from "./hooks/useDeliveryScene.js";
+
+const ease = [0.16, 1, 0.3, 1];
+
+export default function App() {
+  const [cars, setCars] = useState([]);
+  const [accessories, setAccessories] = useState([]);
+  const [selectedProduct, setSelectedProduct] = useState(null);
+
+  // 1. Cập nhật fetchProducts trong App()
+  const fetchProducts = async () => {
+    try {
+      const [resCars, resParts] = await Promise.all([
+        fetch("http://localhost:5000/api/cars"),
+        fetch("http://localhost:5000/api/parts"),
+      ]);
+      const dataCars = await resCars.json();
+      const dataParts = await resParts.json();
+
+      if (Array.isArray(dataCars)) {
+        setCars(
+          dataCars.map((c) => ({
+            id: `car-${c.vehicle_id}`,
+            rawId: c.vehicle_id,
+            variantId: c.variant_id,
+            sku: c.sku,
+            kind: "car",
+            itemType: "vehicle",
+            name: c.vehicle_name,
+            brand: c.brand_name || "Neural Auto",
+            type: c.vehicle_type === "motorcycle" ? "Xe máy" : "Ô tô",
+            price: Number(c.price || 0).toLocaleString("vi-VN") + "₫",
+            spec:
+              [
+                c.engine_capacity_cc ? `${c.engine_capacity_cc} cc` : null,
+                c.transmission,
+                c.fuel_type,
+              ]
+                .filter(Boolean)
+                .join(" • ") || "Tiêu chuẩn",
+            engine: c.engine_capacity_cc
+              ? `${c.engine_capacity_cc} cc`
+              : "Đang cập nhật",
+            transmission: c.transmission || "Đang cập nhật",
+            fuel: c.fuel_type || "Đang cập nhật",
+            seats: c.seat_count ? `${c.seat_count} chỗ` : "Đang cập nhật",
+            testRide: Boolean(c.is_test_ride_available),
+            shortDescription: c.short_description || "",
+            description: c.description || "",
+            power: c.seat_count ? `${c.seat_count} chỗ` : "",
+            year: c.model_year || "2026",
+            image:
+              c.image_url ||
+              "https://images.unsplash.com/photo-1614200187524-dc4b892acabf?auto=format&fit=crop&w=1000&q=85",
+            tag: c.is_test_ride_available ? "Lái thử" : "Mới về",
+          })),
+        );
+      }
+
+      if (Array.isArray(dataParts)) {
+        setAccessories(
+          dataParts.map((p) => ({
+            id: `part-${p.part_id}`,
+            rawId: p.part_id,
+            sku: p.sku,
+            kind: "part",
+            itemType: "spare_part",
+            name: p.part_name,
+            category: p.category || "Phụ kiện",
+            description: p.description || "",
+            stock: Number(p.stock_quantity ?? 0),
+            price: Number(p.price).toLocaleString("vi-VN") + "₫",
+            image:
+              p.image_url ||
+              "https://images.unsplash.com/photo-1507136566006-cfc505b114fc?auto=format&fit=crop&w=800&q=80",
+          })),
+        );
+      }
+    } catch (err) {
+      console.error("Lỗi tải sản phẩm từ API:", err);
+    }
+  };
+
+  useEffect(() => {
+    fetchProducts();
+  }, []);
+
+  const [authOpen, setAuthOpen] = useState(false);
+  const [authMode, setAuthMode] = useState("login");
+  const [user, setUser] = useState(() => {
+    try {
+      const saved = JSON.parse(
+        localStorage.getItem("neuralAutoUser") || "null",
+      );
+      if (saved && !saved.user_id) {
+        localStorage.removeItem("neuralAutoUser");
+        return null;
+      }
+      return saved;
+    } catch {
+      localStorage.removeItem("neuralAutoUser");
+      return null;
+    }
+  });
+
+  const isStaffUser = Boolean(user && user.role !== "customer");
+
+  const [page, setPage] = useState(() => {
+    try {
+      const saved = JSON.parse(
+        localStorage.getItem("neuralAutoUser") || "null",
+      );
+      return saved && saved.user_id && saved.role !== "customer"
+        ? "staff"
+        : "home";
+    } catch {
+      return "home";
+    }
+  });
+
+  const [cart, setCart] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem("neuralAutoCart") || "[]");
+    } catch {
+      return [];
+    }
+  });
+  const [search, setSearch] = useState("");
+  const [filter, setFilter] = useState("Tất cả");
+  const [notice, setNotice] = useState("");
+  const [mobileMenu, setMobileMenu] = useState(false);
+  const { sceneRef } = useDeliveryScene();
+
+  const navigate = (next) => {
+    if (isStaffUser) {
+      setPage("staff");
+      setMobileMenu(false);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      return;
+    }
+    setPage(next);
+    setMobileMenu(false);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const persistCart = (next) => {
+    setCart(next);
+    try {
+      localStorage.setItem("neuralAutoCart", JSON.stringify(next));
+    } catch {}
+  };
+
+  const addToCart = (item) => {
+    setCart((prev) => {
+      const existing = prev.find((x) => x.id === item.id);
+      const next = existing
+        ? prev.map((x) =>
+            x.id === item.id ? { ...x, qty: (x.qty || 1) + 1 } : x,
+          )
+        : [...prev, { ...item, qty: 1 }];
+      try {
+        localStorage.setItem("neuralAutoCart", JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+    if (item.spec && user && user.role === "customer")
+      mut("leads", (a) => [
+        {
+          id: uid(),
+          name: user.name,
+          phone: "",
+          car: item.name,
+          status: "Mới",
+          owner: "",
+          src: "Website",
+          note: "Bấm quan tâm trên website",
+          date: new Date().toISOString().slice(0, 10),
+        },
+        ...a,
+      ]);
+    setNotice(`${item.name} đã được thêm vào danh sách quan tâm`);
+    setTimeout(() => setNotice(""), 2600);
+  };
+
+  const updateQty = (id, delta) => {
+    setCart((prev) => {
+      const next = prev
+        .map((x) =>
+          x.id === id ? { ...x, qty: Math.max(0, (x.qty || 1) + delta) } : x,
+        )
+        .filter((x) => (x.qty || 1) > 0);
+      try {
+        localStorage.setItem("neuralAutoCart", JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+  };
+
+  const removeFromCart = (id) => {
+    setCart((prev) => {
+      const next = prev.filter((x) => x.id !== id);
+      try {
+        localStorage.setItem("neuralAutoCart", JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+  };
+
+  const clearCart = () => {
+    persistCart([]);
+    setNotice("Đã xoá toàn bộ giỏ hàng");
+    setTimeout(() => setNotice(""), 2200);
+  };
+
+  const cartCount = cart.reduce((s, x) => s + (x.qty || 1), 0);
+
+  const parsePrice = (p) => {
+    if (typeof p === "number") return p;
+    return Number(String(p || "0").replace(/[^\d]/g, "")) || 0;
+  };
+
+  const cartTotal = cart.reduce(
+    (s, x) => s + parsePrice(x.price) * (x.qty || 1),
+    0,
+  );
+
+  const handleLogout = () => {
+    localStorage.removeItem("neuralAutoUser");
+    setUser(null);
+    setPage("home");
+    setNotice("Đã đăng xuất");
+    setTimeout(() => setNotice(""), 2200);
+  };
+
+  const openAuth = (mode = "login") => {
+    setAuthMode(mode);
+    setAuthOpen(true);
+  };
+
+  const handleAuth = async (e) => {
+    e.preventDefault();
+
+    const form = new FormData(e.currentTarget);
+    const password = form.get("password");
+
+    // 1. XỬ LÝ ĐĂNG KÝ
+    if (authMode === "register") {
+      const email = form.get("email") || "";
+      const name = form.get("name") || email.split("@")[0];
+      const phone = form.get("phone");
+
+      try {
+        const response = await fetch(
+          "http://localhost:5000/api/auth/register",
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ name, email, password, phone }),
+          },
+        );
+
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.message || "Đăng ký thất bại!");
+
+        const nextUser = {
+          user_id: data.user.user_id,
+          name: data.user.name,
+          email: data.user.email,
+          phone: data.user.phone,
+          role: data.user.role,
+        };
+
+        localStorage.setItem("neuralAutoUser", JSON.stringify(nextUser));
+        setUser(nextUser);
+        setAuthOpen(false);
+        setNotice("Tạo tài khoản thành công!");
+      } catch (error) {
+        setNotice(error.message);
+      }
+      setTimeout(() => setNotice(""), 2600);
+      return;
+    }
+
+    // 2. XỬ LÝ ĐĂNG NHẬP (1 ô duy nhất: Email hoặc SĐT)
+    const identifier = form.get("identifier");
+
+    try {
+      const response = await fetch("http://localhost:5000/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ identifier, password }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message || "Đăng nhập thất bại!");
+
+      const nextUser = {
+        user_id: data.user.user_id,
+        name: data.user.name,
+        email: data.user.email,
+        phone: data.user.phone,
+        role: data.user.role === "sale" ? "sales" : data.user.role,
+        role_name: data.user.role_name,
+      };
+      localStorage.setItem("neuralAutoUser", JSON.stringify(nextUser));
+      setUser(nextUser);
+      setAuthOpen(false);
+      if (nextUser.role !== "customer") {
+        setPage("staff");
+      } else {
+        setPage("home");
+      }
+      setNotice("Đăng nhập thành công!");
+    } catch (error) {
+      setNotice(error.message || "Không thể kết nối máy chủ!");
+    }
+    setTimeout(() => setNotice(""), 2600);
+  };
+
+  return (
+    <div className="site-shell">
+      <Header
+        page={isStaffUser ? "staff" : page}
+        navigate={navigate}
+        user={user}
+        openAuth={openAuth}
+        onLogout={handleLogout}
+        cartCount={isStaffUser ? 0 : cartCount}
+        mobileMenu={mobileMenu}
+        setMobileMenu={setMobileMenu}
+      />
+      <AnimatePresence mode="wait">
+        {!isStaffUser && page === "home" && (
+          <motion.main
+            key="home"
+            className="page"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.3 }}
+          >
+            <section className="hero" ref={sceneRef}>
+              <div className="hero-orb orb-one" />
+              <div className="hero-orb orb-two" />
+              <div className="hero-grid" />
+              <motion.div
+                className="hero-visual"
+                initial={{ opacity: 0, scale: 1.05 }}
+                animate={{ opacity: 1, scale: 1 }}
+                transition={{ duration: 1.5, ease }}
+              >
+                <img
+                  src="https://images.unsplash.com/photo-1503376780353-7e6692767b70?auto=format&fit=crop&w=2000&q=90"
+                  alt="Xe thể thao trong studio"
+                />
+                <div className="visual-shade" />
+              </motion.div>
+              <Pings />
+              <div className="hero-content">
+                <HeroLeft navigate={navigate} />
+                <HeroRight />
+              </div>
+              <ParcelBox />
+              <FloatingIcons />
+              <div className="hero-bottomline">
+                <span>01 / 03</span>
+                <span>DESIGNED FOR THE DRIVE</span>
+                <span>SCROLL TO EXPLORE ↓</span>
+              </div>
+            </section>
+            <section className="intro section-pad">
+              <div className="eyebrow">
+                <span className="eyebrow-dot" /> SHOWROOM TUYỂN CHỌN
+              </div>
+              <div className="intro-row">
+                <h2>
+                  Không chỉ là một chiếc xe.
+                  <br />
+                  <span>Là cách bạn tiến về phía trước.</span>
+                </h2>
+                <p>
+                  Từ những cỗ máy hiệu suất cao đến công nghệ di chuyển thế hệ
+                  mới — khám phá chiếc xe sinh ra dành cho bạn.
+                </p>
+              </div>
+              <div className="feature-strip">
+                <div>
+                  <Gauge />
+                  <strong>Hiệu suất vượt trội</strong>
+                  <span>Trải nghiệm lái khác biệt</span>
+                </div>
+                <div>
+                  <ShieldCheck />
+                  <strong>An tâm trên mọi hành trình</strong>
+                  <span>Kiểm định minh bạch</span>
+                </div>
+                <div>
+                  <Zap />
+                  <strong>Công nghệ tiên phong</strong>
+                  <span>Sẵn sàng cho tương lai</span>
+                </div>
+              </div>
+            </section>
+            <CarSection
+              cars={cars}
+              cart={cart}
+              navigate={navigate}
+              addToCart={addToCart}
+              onSelect={setSelectedProduct}
+            />
+            <section className="service-banner section-pad">
+              <div className="service-banner-copy">
+                <div className="eyebrow light">
+                  <span className="eyebrow-dot" /> DỊCH VỤ HẬU MÃI
+                </div>
+                <h2>
+                  Chăm xe đúng cách.
+                  <br />
+                  <em>An tâm mỗi ngày.</em>
+                </h2>
+                <p>
+                  Đặt lịch bảo dưỡng dễ dàng cùng đội ngũ kỹ thuật viên chuyên
+                  nghiệp.
+                </p>
+                <button
+                  className="btn btn-light"
+                  onClick={() => navigate("service")}
+                >
+                  Đặt lịch dịch vụ <ArrowUpRight size={16} />
+                </button>
+              </div>
+              <div className="service-banner-art">
+                <Wrench size={88} strokeWidth={1} />
+                <div className="art-ring" />
+                <span>CARE / 360°</span>
+              </div>
+            </section>
+            <ContactSection navigate={navigate} />
+          </motion.main>
+        )}
+
+        {!isStaffUser && page === "products" && (
+          <motion.main
+            key="products"
+            className="page inner-page"
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.4, ease }}
+          >
+            <div className="page-heading">
+              <div className="eyebrow">
+                <span className="eyebrow-dot" /> BỘ SƯU TẬP 2025—2026
+              </div>
+              <h1>
+                Tìm chiếc xe
+                <br />
+                <em>đúng chất bạn.</em>
+              </h1>
+              <p>Khám phá những mẫu xe được tuyển chọn kỹ lưỡng.</p>
+            </div>
+            <div className="product-tools">
+              <div className="search-box">
+                <Search size={17} />
+                <input
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Tìm tên xe..."
+                />
+              </div>
+              <div className="filter-pills">
+                {["Tất cả", "Xe máy", "Ô tô"].map((x) => (
+                  <button
+                    key={x}
+                    className={filter === x ? "filter active" : "filter"}
+                    onClick={() => setFilter(x)}
+                  >
+                    {x}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <CarSection
+              cars={cars.filter(
+                (c) =>
+                  (filter === "Tất cả" || c.type === filter) &&
+                  c.name.toLowerCase().includes(search.toLowerCase()),
+              )}
+              cart={cart}
+              navigate={navigate}
+              addToCart={addToCart}
+              onSelect={setSelectedProduct}
+            />
+            <div className="section-pad accessories-section">
+              <div className="section-title">
+                <div>
+                  <div className="eyebrow">
+                    <span className="eyebrow-dot" /> PHỤ KIỆN & PHỤ TÙNG
+                  </div>
+                  <h2>Nâng cấp trải nghiệm.</h2>
+                </div>
+                <span className="muted">
+                  {String(accessories.length).padStart(2, "0")} SẢN PHẨM
+                </span>
+              </div>
+              <div className="product-grid">
+                {accessories.map((item) => (
+                  <ProductCard
+                    key={item.id}
+                    item={item}
+                    inCart={cart.some((x) => x.id === item.id)}
+                    addToCart={addToCart}
+                    onSelect={setSelectedProduct}
+                  />
+                ))}
+              </div>
+            </div>
+          </motion.main>
+        )}
+
+        {!isStaffUser && page === "accessories" && (
+          <motion.main
+            key="accessories"
+            className="page inner-page"
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.4, ease }}
+          >
+            <div className="page-heading">
+              <div className="eyebrow">
+                <span className="eyebrow-dot" /> PHỤ TÙNG & PHỤ KIỆN
+              </div>
+              <h1>
+                Chi tiết tạo nên
+                <br />
+                <em>khác biệt.</em>
+              </h1>
+              <p>
+                Sản phẩm chọn lọc giúp chiếc xe của bạn luôn ở trạng thái tốt
+                nhất.
+              </p>
+            </div>
+            <div className="section-pad accessories-section">
+              <div className="product-grid">
+                {accessories.map((item) => (
+                  <ProductCard
+                    key={item.id}
+                    item={item}
+                    inCart={cart.some((x) => x.id === item.id)}
+                    addToCart={addToCart}
+                    onSelect={setSelectedProduct}
+                  />
+                ))}
+              </div>
+            </div>
+          </motion.main>
+        )}
+
+        {!isStaffUser && page === "service" && (
+          <motion.main
+            key="service"
+            className="page inner-page"
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.4, ease }}
+          >
+            <ServicePage user={user} openAuth={openAuth} />
+          </motion.main>
+        )}
+
+        {/* GIAO DIỆN DÀNH RIÊNG CHO NHÂN VIÊN / KỸ THUẬT VIÊN (KHÔNG CÓ QUẢN TRỊ SẢN PHẨM) */}
+        {isStaffUser && user.role !== "admin" && (
+          <motion.main
+            key="staff-worker"
+            className="page inner-page"
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.4, ease }}
+          >
+            <Staff user={user} onProductAdded={fetchProducts} />
+          </motion.main>
+        )}
+
+        {/* GIAO DIỆN DÀNH RIÊNG CHO QUẢN TRỊ VIÊN (ADMIN) */}
+        {isStaffUser && user.role === "admin" && (
+          <motion.main
+            key="staff-admin"
+            className="page inner-page"
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.4, ease }}
+          >
+            <Staff user={user} onProductAdded={fetchProducts} />
+            <AdminProductManager user={user} onProductAdded={fetchProducts} />
+          </motion.main>
+        )}
+
+        {!isStaffUser && page === "cart" && (
+          <motion.main
+            key="cart"
+            className="page inner-page"
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.4, ease }}
+          >
+            <CartPage
+              cart={cart}
+              cartTotal={cartTotal}
+              updateQty={updateQty}
+              removeFromCart={removeFromCart}
+              clearCart={clearCart}
+              navigate={navigate}
+              user={user}
+              openAuth={openAuth}
+              setNotice={setNotice}
+              persistCart={persistCart}
+            />
+          </motion.main>
+        )}
+
+        {!isStaffUser && page === "contact" && (
+          <motion.main
+            key="contact"
+            className="page inner-page"
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.4, ease }}
+          >
+            <ContactSection navigate={navigate} standalone />
+          </motion.main>
+        )}
+      </AnimatePresence>
+
+      <footer className="site-footer">
+        <div className="footer-brand">
+          <span className="brand-mark">
+            <i />
+            <i />
+          </span>
+          <strong>NEURAL AUTO</strong>
+        </div>
+        <span>© 2026 Neural Auto. Drive beyond the ordinary.</span>
+        {!isStaffUser && (
+          <div className="footer-links">
+            <button onClick={() => navigate("products")}>Sản phẩm</button>
+            <button onClick={() => navigate("service")}>Dịch vụ</button>
+            <button onClick={() => navigate("contact")}>Liên hệ</button>
+          </div>
+        )}
+      </footer>
+
+      <AnimatePresence>
+        {authOpen && (
+          <AuthModal
+            mode={authMode}
+            setMode={setAuthMode}
+            onClose={() => setAuthOpen(false)}
+            onSubmit={handleAuth}
+          />
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {selectedProduct && (
+          <ProductDetailModal
+            product={selectedProduct}
+            onClose={() => setSelectedProduct(null)}
+            onAddToCart={(item) => {
+              addToCart(item);
+              setSelectedProduct(null);
+            }}
+            onBookService={() => {
+              setSelectedProduct(null);
+              navigate("service");
+            }}
+          />
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {notice && (
+          <motion.div
+            className="toast"
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 10 }}
+          >
+            <CheckCircle2 size={18} />
+            {notice}
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {!isStaffUser && cartCount > 0 && page !== "cart" && (
+        <button
+          className="cart-float"
+          onClick={() => navigate("cart")}
+          aria-label="Mở giỏ hàng"
+        >
+          <ShoppingBag size={18} />
+          <span>{cartCount}</span>
+        </button>
+      )}
+    </div>
+  );
+}
+
+function CarSection({ cars: items, cart = [], navigate, addToCart, onSelect }) {
+  return (
+    <section className="section-pad car-section">
+      <div className="section-title">
+        <div>
+          <div className="eyebrow">
+            <span className="eyebrow-dot" /> ĐƯỢC QUAN TÂM
+          </div>
+          <h2>Những mẫu xe nổi bật.</h2>
+        </div>
+        <button className="text-link" onClick={() => navigate("products")}>
+          Xem tất cả <ArrowUpRight size={17} />
+        </button>
+      </div>
+      <div className="product-grid">
+        {items.map((car) => {
+          const inCart = cart.some((x) => x.id === car.id);
+          const specPills = [
+            car.engine,
+            car.transmission,
+            car.seats || car.power,
+          ].filter((v) => v && v !== "Đang cập nhật");
+
+          return (
+            <article
+              className="product-card dl-card"
+              key={car.id}
+              onClick={() => onSelect?.(car)}
+            >
+              <div className="dl-card-media">
+                <img src={car.image} alt={car.name} />
+                <div className="dl-card-fade" />
+                <span className="dl-card-badge">
+                  <i />
+                  {car.tag}
+                </span>
+                <button
+                  type="button"
+                  className={`dl-bookmark-btn ${inCart ? "saved" : ""}`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    addToCart(car);
+                  }}
+                  aria-label={`Lưu ${car.name} vào danh sách quan tâm`}
+                  title="Thêm vào danh sách quan tâm"
+                >
+                  <Bookmark size={16} fill={inCart ? "currentColor" : "none"} />
+                </button>
+              </div>
+
+              <div className="dl-card-body">
+                <div className="dl-card-meta">
+                  {(car.brand || car.type || "NEURAL AUTO").toUpperCase()}{" "}
+                  <span>•</span> {car.year}
+                </div>
+                <h3 className="dl-card-title">{car.name}</h3>
+
+                <div className="dl-pill-row">
+                  {specPills.length > 0 ? (
+                    specPills.map((pill, idx) => (
+                      <span className="dl-spec-pill" key={idx}>
+                        {pill}
+                      </span>
+                    ))
+                  ) : (
+                    <span className="dl-spec-pill">{car.spec}</span>
+                  )}
+                </div>
+
+                <div className="dl-card-footer">
+                  <strong className="dl-card-price">{car.price}</strong>
+                  <button
+                    type="button"
+                    className="dl-detail-btn"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onSelect?.(car);
+                    }}
+                  >
+                    Xem chi tiết <ArrowUpRight size={15} />
+                  </button>
+                </div>
+              </div>
+            </article>
+          );
+        })}
+      </div>
+      {items.length === 0 && (
+        <p className="empty-state">
+          Không tìm thấy mẫu xe phù hợp. Hãy thử từ khóa khác.
+        </p>
+      )}
+    </section>
+  );
+}
+
+function ProductCard({ item, inCart = false, addToCart, onSelect }) {
+  return (
+    <article className="product-card dl-card" onClick={() => onSelect?.(item)}>
+      <div className="dl-card-media">
+        <img src={item.image} alt={item.name} />
+        <div className="dl-card-fade" />
+        <span className="dl-card-badge">
+          <i />
+          {item.category}
+        </span>
+        <button
+          type="button"
+          className={`dl-bookmark-btn ${inCart ? "saved" : ""}`}
+          onClick={(e) => {
+            e.stopPropagation();
+            addToCart(item);
+          }}
+          aria-label={`Thêm ${item.name} vào giỏ`}
+          title="Thêm vào giỏ hàng"
+        >
+          <Bookmark size={16} fill={inCart ? "currentColor" : "none"} />
+        </button>
+      </div>
+
+      <div className="dl-card-body">
+        <div className="dl-card-meta">
+          NEURAL AUTO <span>•</span> PARTS
+        </div>
+        <h3 className="dl-card-title">{item.name}</h3>
+
+        <div className="dl-pill-row">
+          <span className="dl-spec-pill">{item.category}</span>
+          {item.sku && <span className="dl-spec-pill">{item.sku}</span>}
+          <span className="dl-spec-pill">
+            {item.stock > 0 ? `Còn ${item.stock}` : "Chính hãng"}
+          </span>
+        </div>
+
+        <div className="dl-card-footer">
+          <strong className="dl-card-price">{item.price}</strong>
+          <button
+            type="button"
+            className="dl-detail-btn"
+            onClick={(e) => {
+              e.stopPropagation();
+              onSelect?.(item);
+            }}
+          >
+            Xem chi tiết <ArrowUpRight size={15} />
+          </button>
+        </div>
+      </div>
+    </article>
+  );
+}
+
+function ProductDetailModal({ product, onClose, onAddToCart, onBookService }) {
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [onClose]);
+
+  const isCar = product.kind === "car";
+
+  // Tách dòng tiêu đề phụ trong mô tả nếu có xuống dòng, hoặc dùng tên đầy đủ
+  const rawDesc =
+    product.description ||
+    "Chưa có mô tả chi tiết cho sản phẩm này. Liên hệ showroom Neural Auto để được tư vấn trực tiếp.";
+  const descLines = rawDesc.split("\n").filter((l) => l.trim() !== "");
+  const descHeadline =
+    descLines.length > 1
+      ? descLines[0]
+      : `${product.brand || "Neural Auto"} — ${product.name}`;
+  const descParagraph =
+    descLines.length > 1 ? descLines.slice(1).join("\n") : rawDesc;
+
+  return (
+    <motion.div
+      className="modal-backdrop"
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      onMouseDown={(e) => e.target === e.currentTarget && onClose()}
+    >
+      <motion.div
+        className="product-detail-modal dl-modal"
+        initial={{ opacity: 0, y: 20, scale: 0.98 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        exit={{ opacity: 0, y: 12, scale: 0.98 }}
+        transition={{ duration: 0.28, ease }}
+      >
+        {/* Banner ảnh toàn chiều rộng phía trên */}
+        <div className="dl-modal-banner">
+          <img src={product.image} alt={product.name} />
+          <div className="dl-modal-banner-overlay" />
+
+          <button
+            type="button"
+            className="dl-modal-close"
+            onClick={onClose}
+            aria-label="Đóng"
+          >
+            <X size={18} />
+          </button>
+
+          <div className="dl-modal-hero-info">
+            <div className="dl-modal-eyebrow">
+              <span className="dl-red-dot" />
+              {isCar
+                ? `${product.brand}  •  ${product.type}  •  ${product.year}`
+                : `PHỤ TÙNG CHÍNH HÃNG  •  ${product.category}`}
+            </div>
+
+            <h2 className="dl-modal-title">{product.name}</h2>
+            <div className="dl-modal-price">{product.price}</div>
+
+            {product.shortDescription && (
+              <p className="dl-modal-subtitle">{product.shortDescription}</p>
+            )}
+          </div>
+        </div>
+
+        {/* Nội dung Bento Grid & Mô tả phía dưới */}
+        <div className="dl-modal-content">
+          {isCar ? (
+            <div className="dl-bento-grid">
+              <div className="dl-bento-item">
+                <Gauge size={19} />
+                <div>
+                  <span>Động cơ</span>
+                  <strong>{product.engine}</strong>
+                </div>
+              </div>
+              <div className="dl-bento-item">
+                <Cog size={19} />
+                <div>
+                  <span>Hộp số</span>
+                  <strong>{product.transmission}</strong>
+                </div>
+              </div>
+              <div className="dl-bento-item">
+                <Fuel size={19} />
+                <div>
+                  <span>Nhiên liệu</span>
+                  <strong>{product.fuel}</strong>
+                </div>
+              </div>
+              <div className="dl-bento-item">
+                <Users size={19} />
+                <div>
+                  <span>Số chỗ ngồi</span>
+                  <strong>{product.seats}</strong>
+                </div>
+              </div>
+              <div className="dl-bento-item">
+                <ShieldCheck size={19} />
+                <div>
+                  <span>Lái thử</span>
+                  <strong>
+                    {product.testRide
+                      ? "Hỗ trợ tại showroom"
+                      : "Liên hệ tư vấn"}
+                  </strong>
+                </div>
+              </div>
+              <div className="dl-bento-item">
+                <Layers size={19} />
+                <div>
+                  <span>Mã phiên bản</span>
+                  <strong>{product.sku || "Tiêu chuẩn"}</strong>
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div className="dl-bento-grid">
+              <div className="dl-bento-item">
+                <Tag size={19} />
+                <div>
+                  <span>Mã SKU</span>
+                  <strong>{product.sku || "Đang cập nhật"}</strong>
+                </div>
+              </div>
+              <div className="dl-bento-item">
+                <ShieldCheck size={19} />
+                <div>
+                  <span>Tình trạng kho</span>
+                  <strong>
+                    {product.stock > 0
+                      ? `Còn hàng (${product.stock})`
+                      : "Liên hệ đặt trước"}
+                  </strong>
+                </div>
+              </div>
+              <div className="dl-bento-item">
+                <Layers size={19} />
+                <div>
+                  <span>Danh mục</span>
+                  <strong>{product.category}</strong>
+                </div>
+              </div>
+            </div>
+          )}
+
+          <div className="dl-desc-section">
+            <h4>Mô tả chi tiết</h4>
+            <div className="dl-desc-highlight">{descHeadline}</div>
+            <p>{descParagraph}</p>
+          </div>
+
+          <div className="dl-modal-actions">
+            <button
+              type="button"
+              className="dl-btn-primary"
+              onClick={() => onAddToCart(product)}
+            >
+              <ShoppingBag size={16} />
+              {isCar ? "Thêm vào danh sách quan tâm" : "Thêm vào giỏ hàng"}
+            </button>
+            <button
+              type="button"
+              className="dl-btn-secondary"
+              onClick={onBookService}
+            >
+              <CalendarDays size={16} />
+              {isCar ? "Đặt lịch lái thử" : "Đặt lịch lắp đặt"}
+            </button>
+          </div>
+        </div>
+      </motion.div>
+    </motion.div>
+  );
+}
+
+function ServicePage({ user, openAuth }) {
+  const [sent, setSent] = useState(false);
+  const [error, setError] = useState("");
+
+  const submit = async (e) => {
+    e.preventDefault();
+
+    if (!user?.user_id || user.role !== "customer") {
+      setError("Vui lòng đăng nhập tài khoản khách hàng trước khi đặt lịch!");
+      return;
+    }
+
+    const form = e.currentTarget;
+    const data = Object.fromEntries(new FormData(form));
+
+    setError("");
+    setSent(false);
+
+    try {
+      const response = await fetch("http://localhost:5000/api/appointments", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          customer_id: user.user_id,
+          customer_phone: data.phone,
+          car: data.car,
+          service: data.service,
+          date: data.date,
+          note: data.note,
+        }),
+      });
+
+      const result = await response.json();
+
+      if (!response.ok) {
+        throw new Error(result.message || "Đặt lịch thất bại!");
+      }
+
+      setSent(true);
+      form.reset();
+    } catch (err) {
+      console.error("Lỗi đặt lịch:", err);
+      setError(err.message || "Không thể kết nối máy chủ!");
+    }
+  };
+
+  return (
+    <div className="service-page section-pad">
+      <div className="page-heading">
+        <div className="eyebrow">
+          <span className="eyebrow-dot" /> NEURAL CARE
+        </div>
+        <h1>
+          Chăm sóc xe,
+          <br />
+          <em>không gián đoạn.</em>
+        </h1>
+        <p>Đặt lịch bảo dưỡng hoặc kiểm tra xe chỉ trong vài bước.</p>
+      </div>
+      <div className="service-layout">
+        <div className="service-benefits">
+          <div className="service-benefit">
+            <span>
+              <CalendarDays />
+            </span>
+            <div>
+              <strong>Lịch hẹn linh hoạt</strong>
+              <p>Chọn thời gian phù hợp với lịch trình của bạn.</p>
+            </div>
+          </div>
+          <div className="service-benefit">
+            <span>
+              <Wrench />
+            </span>
+            <div>
+              <strong>Kỹ thuật viên chuyên nghiệp</strong>
+              <p>Quy trình kiểm tra rõ ràng, tư vấn minh bạch.</p>
+            </div>
+          </div>
+          <div className="service-benefit">
+            <span>
+              <ShieldCheck />
+            </span>
+            <div>
+              <strong>Chăm sóc tận tâm</strong>
+              <p>Thông tin lịch hẹn được lưu trên thiết bị của bạn.</p>
+            </div>
+          </div>
+          {!user && (
+            <div className="login-note">
+              Đăng nhập để thuận tiện theo dõi thông tin khách hàng.{" "}
+              <button onClick={() => openAuth("login")}>
+                Đăng nhập <ArrowUpRight size={14} />
+              </button>
+            </div>
+          )}
+        </div>
+        <form className="form-card" onSubmit={submit}>
+          <h2>Thông tin đặt lịch</h2>
+          <p>Chúng tôi sẽ liên hệ xác nhận lịch hẹn của bạn.</p>
+          {sent && (
+            <div className="success-note">
+              <CheckCircle2 size={18} /> Đã gửi yêu cầu đặt lịch thành công!
+            </div>
+          )}
+          {error && (
+            <div className="success-note" style={{ color: "#dc2626" }}>
+              {error}
+            </div>
+          )}
+          <div className="form-grid">
+            <label>
+              Họ và tên
+              <input
+                required
+                name="name"
+                defaultValue={user?.name || ""}
+                placeholder="Nguyễn Văn A"
+              />
+            </label>
+            <label>
+              Số điện thoại
+              <input
+                required
+                name="phone"
+                type="tel"
+                defaultValue={user?.phone || ""}
+                placeholder="09xx xxx xxx"
+              />
+            </label>
+            <label>
+              Email
+              <input
+                name="email"
+                type="email"
+                defaultValue={user?.email || ""}
+                placeholder="email@example.com"
+              />
+            </label>
+            <label>
+              Dòng xe
+              <input required name="car" placeholder="Tên xe / phiên bản" />
+            </label>
+            <label>
+              Dịch vụ
+              <select required name="service" defaultValue="">
+                <option value="" disabled>
+                  Chọn dịch vụ
+                </option>
+                <option>Bảo dưỡng định kỳ</option>
+                <option>Kiểm tra động cơ</option>
+                <option>Kiểm tra phanh & lốp</option>
+                <option>Lắp đặt phụ kiện</option>
+                <option>Khác</option>
+              </select>
+            </label>
+            <label>
+              Ngày mong muốn
+              <input
+                required
+                name="date"
+                type="date"
+                min={new Date().toISOString().slice(0, 10)}
+              />
+            </label>
+            <label className="full-field">
+              Ghi chú
+              <textarea
+                name="note"
+                rows="3"
+                placeholder="Mô tả tình trạng xe hoặc yêu cầu thêm..."
+              />
+            </label>
+          </div>
+          <button className="btn btn-dark submit-btn" type="submit">
+            Gửi yêu cầu đặt lịch <ArrowUpRight size={16} />
+          </button>
+          <span className="form-privacy">
+            Thông tin của bạn sẽ được bảo mật tuyệt đối.
+          </span>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+function ContactSection({ navigate, standalone = false }) {
+  const [sent, setSent] = useState(false);
+  return (
+    <section
+      className={`contact-section section-pad ${standalone ? "contact-standalone" : ""}`}
+    >
+      <div className="contact-copy">
+        <div className="eyebrow">
+          <span className="eyebrow-dot" /> KẾT NỐI VỚI CHÚNG TÔI
+        </div>
+        <h2>
+          Bắt đầu hành trình
+          <br />
+          <em>của riêng bạn.</em>
+        </h2>
+        <p>
+          Đội ngũ Neural Auto sẵn sàng tư vấn mẫu xe, phụ tùng và dịch vụ phù
+          hợp.
+        </p>
+        <div className="contact-details">
+          <div>
+            <Phone size={17} />
+            <span>1900 2026</span>
+          </div>
+          <div>
+            <Mail size={17} />
+            <span>hello@neuralauto.vn</span>
+          </div>
+          <div>
+            <MapPin size={17} />
+            <span>Showroom Neural Auto, TP. Hồ Chí Minh</span>
+          </div>
+        </div>
+        <button className="btn btn-dark" onClick={() => navigate("service")}>
+          Đặt lịch tư vấn <ArrowUpRight size={16} />
+        </button>
+      </div>
+      <form
+        className="contact-form"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          const form = e.currentTarget;
+          const d = Object.fromEntries(new FormData(form));
+          try {
+            const res = await fetch("http://localhost:5000/api/consultations", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                customer_name: d.name,
+                customer_phone: d.phone,
+                customer_email: d.email,
+                message: d.msg,
+              }),
+            });
+            if (!res.ok) throw new Error("Gửi thất bại");
+            mut("leads", (a) => [
+              {
+                id: uid(),
+                name: d.name,
+                phone: d.phone || d.email,
+                car: "",
+                status: "Mới",
+                owner: "",
+                src: "Liên hệ web",
+                note: d.msg,
+                date: new Date().toISOString().slice(0, 10),
+              },
+              ...a,
+            ]);
+            setSent(true);
+            form.reset();
+          } catch (err) {
+            alert(err.message);
+          }
+        }}
+      >
+        <h3>Gửi lời nhắn</h3>
+        <p>Để lại thông tin, chúng tôi sẽ liên hệ bạn.</p>
+        {sent && (
+          <div className="success-note">
+            <CheckCircle2 size={18} /> Gửi thông tin thành công!
+          </div>
+        )}
+        <label>
+          Họ và tên
+          <input required name="name" placeholder="Tên của bạn" />
+        </label>
+        <label>
+          Số điện thoại
+          <input name="phone" type="tel" placeholder="09xx xxx xxx" />
+        </label>
+        <label>
+          Email liên hệ
+          <input
+            required
+            name="email"
+            type="email"
+            placeholder="email@example.com"
+          />
+        </label>
+        <label>
+          Nội dung
+          <textarea
+            required
+            name="msg"
+            rows="4"
+            placeholder="Bạn đang quan tâm điều gì?"
+          />
+        </label>
+        <button className="btn btn-dark submit-btn">
+          Gửi tin nhắn <ArrowUpRight size={16} />
+        </button>
+      </form>
+    </section>
+  );
+}
+
+function AuthModal({ mode, setMode, onClose, onSubmit }) {
+  return (
+    <motion.div
+      className="modal-backdrop"
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      onMouseDown={(e) => e.target === e.currentTarget && onClose()}
+    >
+      <motion.div
+        className="auth-modal"
+        initial={{ opacity: 0, y: 18, scale: 0.98 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        exit={{ opacity: 0, y: 12, scale: 0.98 }}
+        transition={{ duration: 0.3, ease }}
+      >
+        <button className="modal-close" onClick={onClose}>
+          <X size={19} />
+        </button>
+        <div className="modal-brand">
+          <span className="brand-mark">
+            <i />
+            <i />
+          </span>
+          <strong>NEURAL AUTO</strong>
+        </div>
+        <div className="eyebrow">
+          <span className="eyebrow-dot" /> KHÁCH HÀNG NEURAL
+        </div>
+        <h2>
+          {mode === "login" ? "Chào mừng trở lại." : "Bắt đầu hành trình."}
+        </h2>
+        <p>
+          {mode === "login"
+            ? "Đăng nhập để tiếp tục trải nghiệm."
+            : "Tạo tài khoản để kết nối với Neural Auto."}
+        </p>
+        <form onSubmit={onSubmit}>
+          {mode === "login" ? (
+            <label>
+              Số điện thoại hoặc Email
+              <input
+                name="identifier"
+                required
+                type="text"
+                placeholder="Nhập SĐT (0912...) hoặc email@example.com"
+              />
+            </label>
+          ) : (
+            <>
+              <label>
+                Họ và tên
+                <input name="name" required placeholder="Nguyễn Văn A" />
+              </label>
+              <label>
+                Số điện thoại
+                <input
+                  name="phone"
+                  required
+                  type="tel"
+                  pattern="\d{10}"
+                  title="Vui lòng nhập đúng 10 chữ số"
+                  placeholder="Ví dụ: 0912345678"
+                  maxLength="10"
+                />
+              </label>
+              <label>
+                Email
+                <input
+                  name="email"
+                  required
+                  type="email"
+                  placeholder="email@example.com"
+                />
+              </label>
+            </>
+          )}
+          <label>
+            Mật khẩu
+            <input
+              name="password"
+              required
+              type="password"
+              minLength="6"
+              placeholder="Ít nhất 6 ký tự"
+            />
+          </label>
+          <button className="btn btn-dark submit-btn">
+            {mode === "login" ? "Đăng nhập" : "Tạo tài khoản"}{" "}
+            <ArrowUpRight size={16} />
+          </button>
+        </form>
+        <div className="auth-switch">
+          {mode === "login" ? "Chưa có tài khoản?" : "Bạn đã có tài khoản?"}{" "}
+          <button
+            onClick={() => setMode(mode === "login" ? "register" : "login")}
+          >
+            {mode === "login" ? "Đăng ký ngay" : "Đăng nhập"}
+          </button>
+        </div>
+        <div className="demo-note">
+          Demo nhân viên: sales@neuralauto.vn / sales123 · admin@neuralauto.vn /
+          admin123
+        </div>
+      </motion.div>
+    </motion.div>
+  );
+}
+
+function CartPage({
+  cart,
+  cartTotal,
+  updateQty,
+  removeFromCart,
+  clearCart,
+  navigate,
+  user,
+  openAuth,
+  setNotice,
+  persistCart,
+}) {
+  const [phone, setPhone] = useState(user?.phone || "");
+  const [paymentMethod, setPaymentMethod] = useState("bank_transfer");
+  const [note, setNote] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (user?.phone) setPhone(user.phone);
+  }, [user]);
+
+  const fmt = (n) => Number(n || 0).toLocaleString("vi-VN") + "₫";
+  const parsePrice = (p) =>
+    typeof p === "number"
+      ? p
+      : Number(String(p || "0").replace(/[^\d]/g, "")) || 0;
+
+  const checkout = async () => {
+    if (!cart.length || submitting) return;
+    if (!user) {
+      openAuth("login");
+      setNotice("Vui lòng đăng nhập để đặt hàng");
+      setTimeout(() => setNotice(""), 2600);
+      return;
+    }
+
+    const cleanPhone = (phone || user.phone || "").trim();
+    if (!cleanPhone) {
+      setNotice("Vui lòng nhập số điện thoại nhận hàng!");
+      setTimeout(() => setNotice(""), 2600);
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const orderItems = cart.map((item) => ({
+        variant_id:
+          item.itemType === "vehicle" || item.spec
+            ? item.variantId || null
+            : null,
+        part_id:
+          item.itemType === "spare_part" || (!item.spec && item.rawId)
+            ? item.rawId || null
+            : null,
+        item_type: item.spec ? "vehicle" : "spare_part",
+        name: item.name,
+        sku: item.sku || null,
+        unit_price: parsePrice(item.price),
+        quantity: item.qty || 1,
+      }));
+
+      const response = await fetch("http://localhost:5000/api/orders", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          customer_id: user.user_id,
+          customer_name: user.name,
+          customer_phone: cleanPhone,
+          customer_email: user.email || null,
+          order_type: cart.some((x) => x.spec) ? "vehicle" : "spare_part",
+          payment_method: paymentMethod,
+          items: orderItems,
+          subtotal: cartTotal,
+          total_amount: cartTotal,
+          note: note.trim() || null,
+        }),
+      });
+
+      const data = await response.json();
+      if (!response.ok) {
+        throw new Error(data.message || "Đặt hàng thất bại!");
+      }
+
+      setNotice(
+        `Đặt hàng thành công (${data.order_code})! Đã ghi nhận doanh thu ${fmt(data.total_amount)}.`,
+      );
+      persistCart([]);
+      setNote("");
+    } catch (error) {
+      console.error("Lỗi checkout:", error);
+      setNotice(error.message);
+    } finally {
+      setSubmitting(false);
+      setTimeout(() => setNotice(""), 3500);
+    }
+  };
+
+  return (
+    <div className="cart-page section-pad">
+      <div className="page-heading">
+        <div className="eyebrow">
+          <span className="eyebrow-dot" /> GIỎ HÀNG
+        </div>
+        <h1>
+          Sản phẩm bạn
+          <br />
+          quan tâm.
+        </h1>
+        <p>Xem lại danh sách, điều chỉnh số lượng rồi gửi yêu cầu đặt hàng.</p>
+      </div>
+
+      {!cart.length ? (
+        <div className="cart-empty">
+          <ShoppingBag size={36} />
+          <h3>Giỏ hàng đang trống</h3>
+          <p>Khám phá các mẫu xe và phụ tùng, rồi thêm vào giỏ quan tâm.</p>
+          <button
+            className="btn btn-primary"
+            onClick={() => navigate("products")}
+          >
+            Xem sản phẩm
+          </button>
+        </div>
+      ) : (
+        <div className="cart-layout">
+          <div className="cart-list">
+            {cart.map((item) => (
+              <article className="cart-item" key={item.id}>
+                <div className="cart-item-img">
+                  <img src={item.image} alt={item.name} />
+                </div>
+                <div className="cart-item-info">
+                  <div className="cart-item-type">
+                    {item.type || item.category || "Sản phẩm"}
+                    {item.year ? ` · ${item.year}` : ""}
+                  </div>
+                  <h3>{item.name}</h3>
+                  {(item.spec || item.power) && (
+                    <div className="spec-row">
+                      {item.spec && <span>{item.spec}</span>}
+                      {item.power && <span>{item.power}</span>}
+                    </div>
+                  )}
+                  <strong className="cart-item-price">
+                    {typeof item.price === "string"
+                      ? item.price
+                      : fmt(item.price)}
+                  </strong>
+                </div>
+                <div className="cart-item-actions">
+                  <div className="qty-control">
+                    <button
+                      aria-label="Giảm"
+                      onClick={() => updateQty(item.id, -1)}
+                    >
+                      <Minus size={14} />
+                    </button>
+                    <span>{item.qty || 1}</span>
+                    <button
+                      aria-label="Tăng"
+                      onClick={() => updateQty(item.id, 1)}
+                    >
+                      <Plus size={14} />
+                    </button>
+                  </div>
+                  <button
+                    className="cart-remove"
+                    onClick={() => removeFromCart(item.id)}
+                    aria-label="Xoá"
+                  >
+                    <Trash2 size={16} />
+                  </button>
+                </div>
+                <div className="cart-item-line">
+                  {fmt(parsePrice(item.price) * (item.qty || 1))}
+                </div>
+              </article>
+            ))}
+          </div>
+          <aside className="cart-summary">
+            <h3>Tóm tắt đặt hàng</h3>
+            <div className="summary-row">
+              <span>Số mặt hàng</span>
+              <strong>{cart.reduce((s, x) => s + (x.qty || 1), 0)}</strong>
+            </div>
+            <div className="summary-row total">
+              <span>Tổng thanh toán</span>
+              <strong>{fmt(cartTotal)}</strong>
+            </div>
+
+            <div style={{ display: "grid", gap: 10, margin: "12px 0" }}>
+              <label style={{ fontSize: 13 }}>
+                Số điện thoại liên hệ *
+                <input
+                  type="tel"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  placeholder="09xx xxx xxx"
+                  style={{ width: "100%", marginTop: 4 }}
+                />
+              </label>
+              <label style={{ fontSize: 13 }}>
+                Phương thức thanh toán
+                <select
+                  value={paymentMethod}
+                  onChange={(e) => setPaymentMethod(e.target.value)}
+                  style={{ width: "100%", marginTop: 4 }}
+                >
+                  <option value="bank_transfer">Chuyển khoản ngân hàng</option>
+                  <option value="cash">Tiền mặt tại showroom</option>
+                  <option value="vnpay">VNPay</option>
+                  <option value="momo">MoMo</option>
+                </select>
+              </label>
+              <label style={{ fontSize: 13 }}>
+                Ghi chú đơn hàng
+                <input
+                  value={note}
+                  onChange={(e) => setNote(e.target.value)}
+                  placeholder="Màu xe, thời gian nhận..."
+                  style={{ width: "100%", marginTop: 4 }}
+                />
+              </label>
+            </div>
+
+            <button
+              className="btn btn-primary full"
+              onClick={checkout}
+              disabled={submitting}
+            >
+              {submitting ? "Đang xử lý..." : "Xác nhận đặt hàng"}
+            </button>
+            <button
+              className="btn btn-outline full"
+              onClick={() => navigate("products")}
+            >
+              Tiếp tục xem xe
+            </button>
+            <button className="btn btn-ghost full" onClick={clearCart}>
+              Xoá giỏ hàng
+            </button>
+          </aside>
+        </div>
+      )}
+    </div>
+  );
+}
