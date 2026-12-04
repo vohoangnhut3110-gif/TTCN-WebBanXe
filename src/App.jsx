@@ -40,6 +40,414 @@ import { useDeliveryScene } from "./hooks/useDeliveryScene.js";
 
 const ease = [0.16, 1, 0.3, 1];
 
+const DARK_LUXURY_STYLES = `
+/* ===== 01. PRODUCT CARD — DARK LUXURY ===== */
+.product-card.dl-card {
+  min-width: 0;
+  background: #121316 !important;
+  color: #ffffff !important;
+  border-radius: 20px !important;
+  overflow: hidden !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.18) !important;
+  display: flex !important;
+  flex-direction: column !important;
+  cursor: pointer;
+  transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.35s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.3s;
+}
+.product-card.dl-card:hover {
+  transform: translateY(-5px);
+  border-color: rgba(255, 255, 255, 0.2) !important;
+  box-shadow: 0 24px 52px rgba(0, 0, 0, 0.28) !important;
+}
+.dl-card-media {
+  position: relative;
+  height: clamp(230px, 24vw, 300px);
+  background: #191b20;
+  overflow: hidden;
+}
+.dl-card-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: none !important;
+  transition: transform 0.65s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.product-card.dl-card:hover .dl-card-media img {
+  transform: scale(1.045);
+}
+.dl-card-fade {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    180deg,
+    rgba(18, 19, 22, 0.06) 0%,
+    rgba(18, 19, 22, 0) 48%,
+    rgba(18, 19, 22, 0.86) 86%,
+    #121316 100%
+  );
+  pointer-events: none;
+}
+.dl-card-badge {
+  position: absolute;
+  left: 16px;
+  top: 16px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 13px;
+  border-radius: 999px;
+  background: rgba(20, 21, 25, 0.74);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #f3f4f6;
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 1.2;
+}
+.dl-card-badge i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #d40000;
+  display: inline-block;
+  box-shadow: 0 0 8px rgba(212, 0, 0, 0.85);
+}
+.dl-bookmark-btn {
+  position: absolute;
+  right: 16px;
+  top: 16px;
+  z-index: 2;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: rgba(24, 25, 30, 0.68);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: #ffffff;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  transition: background 0.2s, border-color 0.2s, transform 0.2s;
+}
+.dl-bookmark-btn:hover {
+  background: rgba(255, 255, 255, 0.2);
+  border-color: rgba(255, 255, 255, 0.38);
+  transform: scale(1.06);
+}
+.dl-bookmark-btn.saved {
+  background: rgba(212, 0, 0, 0.88);
+  border-color: #d40000;
+  color: #ffffff;
+}
+.dl-card-body {
+  padding: 6px 24px 24px;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+}
+.dl-card-meta {
+  font-size: 14px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  color: #9ca3af;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.dl-card-title {
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  color: #ffffff;
+  margin: 6px 0 14px;
+  line-height: 1.25;
+}
+.dl-pill-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 22px;
+}
+.dl-spec-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 13px;
+  border-radius: 999px;
+  background: #1b1d22;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  color: #e5e7eb;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.2;
+}
+.dl-card-footer {
+  margin-top: auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.dl-card-price {
+  font-size: 20px;
+  font-weight: 700;
+  color: #ffffff;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+.dl-detail-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: #ffffff;
+  color: #121316;
+  padding: 10px 16px;
+  border-radius: 10px;
+  font-size: 14.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: background 0.2s, transform 0.2s;
+}
+.dl-detail-btn:hover {
+  background: #f1f2f4;
+  transform: translateY(-1px);
+}
+
+/* ===== 02. QUICK VIEW MODAL — BENTO GRID ===== */
+.product-detail-modal.dl-modal {
+  position: relative !important;
+  width: min(780px, 94vw) !important;
+  max-height: 92vh !important;
+  overflow-y: auto !important;
+  background: #131418 !important;
+  color: #ffffff !important;
+  border-radius: 24px !important;
+  padding: 0 !important;
+  border: 1px solid rgba(255, 255, 255, 0.1) !important;
+  box-shadow: 0 32px 80px rgba(0, 0, 0, 0.6) !important;
+}
+.dl-modal-banner {
+  position: relative;
+  height: 310px;
+  width: 100%;
+  background: #181a20;
+  overflow: hidden;
+}
+.dl-modal-banner img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.dl-modal-banner-overlay {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(
+      180deg,
+      rgba(19, 20, 24, 0.12) 0%,
+      rgba(19, 20, 24, 0.42) 45%,
+      rgba(19, 20, 24, 0.94) 88%,
+      #131418 100%
+    ),
+    linear-gradient(
+      90deg,
+      rgba(19, 20, 24, 0.86) 0%,
+      rgba(19, 20, 24, 0.32) 55%,
+      transparent 100%
+    );
+}
+.dl-modal-close {
+  position: absolute;
+  right: 20px;
+  top: 20px;
+  z-index: 3;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  color: #ffffff;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  transition: background 0.2s, transform 0.2s;
+}
+.dl-modal-close:hover {
+  background: rgba(255, 255, 255, 0.28);
+  transform: rotate(90deg);
+}
+.dl-modal-hero-info {
+  position: absolute;
+  left: 28px;
+  right: 28px;
+  bottom: 18px;
+  z-index: 2;
+}
+.dl-modal-eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  color: #e2e8f0;
+  font-weight: 500;
+  margin-bottom: 6px;
+}
+.dl-red-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #d40000;
+  display: inline-block;
+  box-shadow: 0 0 8px rgba(212, 0, 0, 0.85);
+}
+.dl-modal-title {
+  font-size: clamp(1.85rem, 3vw, 2.4rem);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  color: #ffffff;
+  margin: 0 0 4px;
+  line-height: 1.15;
+}
+.dl-modal-price {
+  font-size: 1.45rem;
+  font-weight: 600;
+  color: #ffffff;
+  margin-bottom: 4px;
+}
+.dl-modal-subtitle {
+  margin: 0;
+  font-size: 15px;
+  color: #cbd5e1;
+}
+.dl-modal-content {
+  padding: 18px 28px 28px;
+  background: #131418;
+}
+.dl-bento-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 24px;
+}
+.dl-bento-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  background: #1a1c21;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 12px;
+  min-width: 0;
+}
+.dl-bento-item svg {
+  color: #9ca3af;
+  flex-shrink: 0;
+}
+.dl-bento-item > div {
+  min-width: 0;
+}
+.dl-bento-item span {
+  display: block;
+  font-size: 13px;
+  color: #9ca3af;
+  margin-bottom: 3px;
+}
+.dl-bento-item strong {
+  display: block;
+  font-size: 14.5px;
+  font-weight: 600;
+  color: #ffffff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dl-desc-section {
+  margin-bottom: 24px;
+}
+.dl-desc-section h4 {
+  margin: 0 0 10px;
+  font-size: 16px;
+  font-weight: 600;
+  color: #ffffff;
+}
+.dl-desc-highlight {
+  border-left: 2.5px solid #d40000;
+  padding-left: 11px;
+  font-size: 14.5px;
+  font-weight: 500;
+  color: #f1f5f9;
+  margin-bottom: 10px;
+}
+.dl-desc-section p {
+  margin: 0;
+  font-size: 14.5px;
+  line-height: 1.65;
+  color: #9ca3af;
+  white-space: pre-line;
+}
+.dl-modal-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+.dl-btn-primary,
+.dl-btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  padding: 14px 18px;
+  border-radius: 10px;
+  font-size: 15px;
+  font-weight: 600;
+  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), background 0.2s, border-color 0.2s;
+}
+.dl-btn-primary {
+  background: #c81010;
+  color: #ffffff;
+}
+.dl-btn-primary:hover {
+  background: #dc1414;
+  transform: translateY(-1px);
+}
+.dl-btn-secondary {
+  background: #1a1c21;
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+.dl-btn-secondary:hover {
+  background: #23262d;
+  border-color: rgba(255, 255, 255, 0.3);
+  transform: translateY(-1px);
+}
+
+@media (max-width: 900px) {
+  .dl-bento-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 767px) {
+  .dl-modal-banner {
+    height: 240px;
+  }
+  .dl-modal-hero-info {
+    left: 20px;
+    right: 20px;
+    bottom: 14px;
+  }
+  .dl-modal-content {
+    padding: 16px 20px 24px;
+  }
+  .dl-bento-grid,
+  .dl-modal-actions {
+    grid-template-columns: 1fr;
+  }
+}
+`;
+
 export default function App() {
   const [cars, setCars] = useState([]);
   const [accessories, setAccessories] = useState([]);
@@ -281,7 +689,6 @@ export default function App() {
     const form = new FormData(e.currentTarget);
     const password = form.get("password");
 
-    // 1. XỬ LÝ ĐĂNG KÝ
     if (authMode === "register") {
       const email = form.get("email") || "";
       const name = form.get("name") || email.split("@")[0];
@@ -319,7 +726,6 @@ export default function App() {
       return;
     }
 
-    // 2. XỬ LÝ ĐĂNG NHẬP (1 ô duy nhất: Email hoặc SĐT)
     const identifier = form.get("identifier");
 
     try {
@@ -356,6 +762,7 @@ export default function App() {
 
   return (
     <div className="site-shell">
+      <style>{DARK_LUXURY_STYLES}</style>
       <Header
         page={isStaffUser ? "staff" : page}
         navigate={navigate}
@@ -607,7 +1014,6 @@ export default function App() {
           </motion.main>
         )}
 
-        {/* GIAO DIỆN DÀNH RIÊNG CHO NHÂN VIÊN / KỸ THUẬT VIÊN (KHÔNG CÓ QUẢN TRỊ SẢN PHẨM) */}
         {isStaffUser && user.role !== "admin" && (
           <motion.main
             key="staff-worker"
@@ -621,7 +1027,6 @@ export default function App() {
           </motion.main>
         )}
 
-        {/* GIAO DIỆN DÀNH RIÊNG CHO QUẢN TRỊ VIÊN (ADMIN) */}
         {isStaffUser && user.role === "admin" && (
           <motion.main
             key="staff-admin"
@@ -794,7 +1199,7 @@ function CarSection({ cars: items, cart = [], navigate, addToCart, onSelect }) {
                   aria-label={`Lưu ${car.name} vào danh sách quan tâm`}
                   title="Thêm vào danh sách quan tâm"
                 >
-                  <Bookmark size={16} fill={inCart ? "currentColor" : "none"} />
+                  <Bookmark size={17} fill={inCart ? "currentColor" : "none"} />
                 </button>
               </div>
 
@@ -827,7 +1232,7 @@ function CarSection({ cars: items, cart = [], navigate, addToCart, onSelect }) {
                       onSelect?.(car);
                     }}
                   >
-                    Xem chi tiết <ArrowUpRight size={15} />
+                    Xem chi tiết <ArrowUpRight size={16} />
                   </button>
                 </div>
               </div>
@@ -864,7 +1269,7 @@ function ProductCard({ item, inCart = false, addToCart, onSelect }) {
           aria-label={`Thêm ${item.name} vào giỏ`}
           title="Thêm vào giỏ hàng"
         >
-          <Bookmark size={16} fill={inCart ? "currentColor" : "none"} />
+          <Bookmark size={17} fill={inCart ? "currentColor" : "none"} />
         </button>
       </div>
 
@@ -892,7 +1297,7 @@ function ProductCard({ item, inCart = false, addToCart, onSelect }) {
               onSelect?.(item);
             }}
           >
-            Xem chi tiết <ArrowUpRight size={15} />
+            Xem chi tiết <ArrowUpRight size={16} />
           </button>
         </div>
       </div>
@@ -911,7 +1316,6 @@ function ProductDetailModal({ product, onClose, onAddToCart, onBookService }) {
 
   const isCar = product.kind === "car";
 
-  // Tách dòng tiêu đề phụ trong mô tả nếu có xuống dòng, hoặc dùng tên đầy đủ
   const rawDesc =
     product.description ||
     "Chưa có mô tả chi tiết cho sản phẩm này. Liên hệ showroom Neural Auto để được tư vấn trực tiếp.";
@@ -938,7 +1342,6 @@ function ProductDetailModal({ product, onClose, onAddToCart, onBookService }) {
         exit={{ opacity: 0, y: 12, scale: 0.98 }}
         transition={{ duration: 0.28, ease }}
       >
-        {/* Banner ảnh toàn chiều rộng phía trên */}
         <div className="dl-modal-banner">
           <img src={product.image} alt={product.name} />
           <div className="dl-modal-banner-overlay" />
@@ -949,7 +1352,7 @@ function ProductDetailModal({ product, onClose, onAddToCart, onBookService }) {
             onClick={onClose}
             aria-label="Đóng"
           >
-            <X size={18} />
+            <X size={19} />
           </button>
 
           <div className="dl-modal-hero-info">
@@ -969,40 +1372,39 @@ function ProductDetailModal({ product, onClose, onAddToCart, onBookService }) {
           </div>
         </div>
 
-        {/* Nội dung Bento Grid & Mô tả phía dưới */}
         <div className="dl-modal-content">
           {isCar ? (
             <div className="dl-bento-grid">
               <div className="dl-bento-item">
-                <Gauge size={19} />
+                <Gauge size={20} />
                 <div>
                   <span>Động cơ</span>
                   <strong>{product.engine}</strong>
                 </div>
               </div>
               <div className="dl-bento-item">
-                <Cog size={19} />
+                <Cog size={20} />
                 <div>
                   <span>Hộp số</span>
                   <strong>{product.transmission}</strong>
                 </div>
               </div>
               <div className="dl-bento-item">
-                <Fuel size={19} />
+                <Fuel size={20} />
                 <div>
                   <span>Nhiên liệu</span>
                   <strong>{product.fuel}</strong>
                 </div>
               </div>
               <div className="dl-bento-item">
-                <Users size={19} />
+                <Users size={20} />
                 <div>
                   <span>Số chỗ ngồi</span>
                   <strong>{product.seats}</strong>
                 </div>
               </div>
               <div className="dl-bento-item">
-                <ShieldCheck size={19} />
+                <ShieldCheck size={20} />
                 <div>
                   <span>Lái thử</span>
                   <strong>
@@ -1013,7 +1415,7 @@ function ProductDetailModal({ product, onClose, onAddToCart, onBookService }) {
                 </div>
               </div>
               <div className="dl-bento-item">
-                <Layers size={19} />
+                <Layers size={20} />
                 <div>
                   <span>Mã phiên bản</span>
                   <strong>{product.sku || "Tiêu chuẩn"}</strong>
@@ -1023,14 +1425,14 @@ function ProductDetailModal({ product, onClose, onAddToCart, onBookService }) {
           ) : (
             <div className="dl-bento-grid">
               <div className="dl-bento-item">
-                <Tag size={19} />
+                <Tag size={20} />
                 <div>
                   <span>Mã SKU</span>
                   <strong>{product.sku || "Đang cập nhật"}</strong>
                 </div>
               </div>
               <div className="dl-bento-item">
-                <ShieldCheck size={19} />
+                <ShieldCheck size={20} />
                 <div>
                   <span>Tình trạng kho</span>
                   <strong>
@@ -1041,7 +1443,7 @@ function ProductDetailModal({ product, onClose, onAddToCart, onBookService }) {
                 </div>
               </div>
               <div className="dl-bento-item">
-                <Layers size={19} />
+                <Layers size={20} />
                 <div>
                   <span>Danh mục</span>
                   <strong>{product.category}</strong>
@@ -1062,7 +1464,7 @@ function ProductDetailModal({ product, onClose, onAddToCart, onBookService }) {
               className="dl-btn-primary"
               onClick={() => onAddToCart(product)}
             >
-              <ShoppingBag size={16} />
+              <ShoppingBag size={17} />
               {isCar ? "Thêm vào danh sách quan tâm" : "Thêm vào giỏ hàng"}
             </button>
             <button
@@ -1070,7 +1472,7 @@ function ProductDetailModal({ product, onClose, onAddToCart, onBookService }) {
               className="dl-btn-secondary"
               onClick={onBookService}
             >
-              <CalendarDays size={16} />
+              <CalendarDays size={17} />
               {isCar ? "Đặt lịch lái thử" : "Đặt lịch lắp đặt"}
             </button>
           </div>
@@ -1484,10 +1886,6 @@ function AuthModal({ mode, setMode, onClose, onSubmit }) {
           >
             {mode === "login" ? "Đăng ký ngay" : "Đăng nhập"}
           </button>
-        </div>
-        <div className="demo-note">
-          Demo nhân viên: sales@neuralauto.vn / sales123 · admin@neuralauto.vn /
-          admin123
         </div>
       </motion.div>
     </motion.div>
