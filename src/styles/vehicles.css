@@ -1,0 +1,894 @@
+/* =========================================================
+   1. DANH SÁCH SẢN PHẨM (OUR VEHICLES - CHUẨN HÌNH 1)
+   ========================================================= */
+.vc-section {
+  background: #ffffff;
+  padding: 64px 8.2% 96px;
+}
+
+.vc-container {
+  max-width: 1380px;
+  margin: 0 auto;
+}
+
+.vc-header-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 20px;
+  margin-bottom: 28px;
+}
+
+.vc-eyebrow {
+  margin: 0 0 10px;
+  font-size: 13px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #777975;
+  font-weight: 500;
+}
+
+.vc-main-title {
+  margin: 0;
+  font-size: clamp(2.6rem, 5vw, 4.4rem);
+  font-weight: 500;
+  letter-spacing: -0.045em;
+  line-height: 1.02;
+  color: #171717;
+}
+
+.vc-view-all-btn {
+  background: #171717;
+  color: #ffffff;
+  padding: 12px 22px;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 500;
+  transition:
+    transform 0.2s ease,
+    background 0.2s ease;
+}
+
+.vc-view-all-btn:hover {
+  background: #2f3136;
+  transform: translateY(-2px);
+}
+
+/* Thanh bộ lọc dạng viên thuốc (Pill Filters) */
+.vc-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 34px;
+}
+
+.vc-filter-pills {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.vc-select-pill {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  background: #f5f5f3;
+  border: 1px solid rgba(23, 23, 23, 0.08);
+  border-radius: 999px;
+  padding: 0 14px 0 16px;
+  height: 42px;
+  transition:
+    border-color 0.2s ease,
+    background 0.2s ease;
+}
+
+.vc-select-pill:hover {
+  background: #eeeeeb;
+  border-color: rgba(23, 23, 23, 0.2);
+}
+
+.vc-select-pill select {
+  appearance: none;
+  -webkit-appearance: none;
+  background: transparent;
+  border: 0;
+  padding-right: 22px;
+  font-size: 14px;
+  font-weight: 500;
+  color: #1f2022;
+  cursor: pointer;
+  outline: none;
+}
+
+.vc-select-pill svg {
+  position: absolute;
+  right: 13px;
+  pointer-events: none;
+  color: #555;
+}
+
+.vc-chip-toggle,
+.vc-reset-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 42px;
+  padding: 0 16px;
+  border-radius: 999px;
+  background: #f5f5f3;
+  border: 1px solid rgba(23, 23, 23, 0.08);
+  font-size: 14px;
+  font-weight: 500;
+  color: #1f2022;
+  transition: all 0.2s ease;
+}
+
+.vc-chip-toggle.is-active {
+  background: #fff1f1;
+  border-color: rgba(212, 0, 0, 0.28);
+  color: #b80000;
+}
+
+.vc-reset-btn:hover {
+  background: #171717;
+  color: #ffffff;
+}
+
+.vc-search-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  height: 42px;
+  padding: 0 16px;
+  border-radius: 999px;
+  background: #f5f5f3;
+  border: 1px solid rgba(23, 23, 23, 0.08);
+  min-width: 240px;
+}
+
+.vc-search-pill input {
+  border: 0;
+  background: transparent;
+  font-size: 14px;
+  color: #171717;
+  width: 100%;
+  outline: none;
+}
+
+/* Grid Layout: Desktop 3 cột */
+.vc-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 24px;
+}
+
+/* Thẻ sản phẩm bo góc mềm mại chuẩn Hình 1 */
+.vc-card {
+  border-radius: 20px;
+  overflow: hidden;
+  background: #f2f2ef;
+  cursor: pointer;
+  box-shadow: 0 8px 24px rgba(17, 18, 20, 0.06);
+  transition: box-shadow 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.vc-card:hover {
+  box-shadow: 0 22px 44px rgba(17, 18, 20, 0.14);
+}
+
+.vc-media {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 4 / 4.25;
+  overflow: hidden;
+  background: #e9e9e5;
+}
+
+.vc-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.65s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.vc-card:hover .vc-media img {
+  transform: scale(1.055);
+}
+
+.vc-card.is-sold .vc-media img {
+  filter: grayscale(45%);
+}
+
+.vc-scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    180deg,
+    rgba(0, 0, 0, 0.14) 0%,
+    rgba(0, 0, 0, 0) 35%,
+    rgba(10, 11, 13, 0.35) 65%,
+    rgba(10, 11, 13, 0.86) 100%
+  );
+  pointer-events: none;
+}
+
+.vc-top-row {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  right: 16px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  z-index: 2;
+}
+
+.vc-badge {
+  padding: 6px 13px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  backdrop-filter: blur(10px);
+}
+
+.vc-badge--new {
+  background: rgba(255, 255, 255, 0.92);
+  color: #141518;
+}
+
+.vc-badge--used {
+  background: rgba(39, 62, 107, 0.9);
+  color: #ffffff;
+}
+
+.vc-badge--coming_soon {
+  background: rgba(245, 158, 11, 0.94);
+  color: #141518;
+}
+
+.vc-badge--sold {
+  background: rgba(23, 23, 23, 0.88);
+  color: #e5e7eb;
+}
+
+.vc-fav-btn {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(8px);
+  display: grid;
+  place-items: center;
+  transition:
+    transform 0.2s ease,
+    background 0.2s ease;
+}
+
+.vc-fav-btn:hover {
+  transform: scale(1.08);
+  background: #ffffff;
+}
+
+.vc-bottom-info {
+  position: absolute;
+  left: 22px;
+  right: 22px;
+  bottom: 22px;
+  z-index: 2;
+  color: #ffffff;
+}
+
+.vc-brand-line {
+  display: block;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.78);
+  margin-bottom: 5px;
+}
+
+.vc-name {
+  margin: 0 0 6px;
+  font-size: 21px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+  color: #ffffff;
+}
+
+.vc-price-line {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.vc-price {
+  font-size: 16px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.95);
+}
+
+.vc-old-price {
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.65);
+  text-decoration: line-through;
+}
+
+.vc-empty {
+  text-align: center;
+  padding: 64px 20px;
+  background: #f7f7f5;
+  border-radius: 20px;
+}
+
+.vc-empty h3 {
+  margin: 0 0 8px;
+  font-size: 22px;
+}
+
+.vc-empty p {
+  margin: 0 0 18px;
+  color: #6b6d68;
+}
+
+/* =========================================================
+   2. TRANG CHI TIẾT SẢN PHẨM 2 CỘT (CHUẨN HÌNH 2)
+   ========================================================= */
+.vdp-wrapper {
+  padding: 108px 6.5% 96px;
+  background: #eef1f6;
+  min-height: 100vh;
+}
+
+.vdp-top-nav {
+  max-width: 1280px;
+  margin: 0 auto 22px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.vdp-back-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 16px;
+  border-radius: 999px;
+  background: #ffffff;
+  color: #171717;
+  font-size: 14px;
+  font-weight: 500;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.05);
+  transition: transform 0.2s ease;
+}
+
+.vdp-back-pill:hover {
+  transform: translateX(-3px);
+}
+
+.vdp-breadcrumb {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: #64748b;
+}
+
+.vdp-breadcrumb strong {
+  color: #1e293b;
+}
+
+/* Khung thẻ 2 cột lớn giống Hình 2 */
+.vdp-showcase-card {
+  position: relative;
+  max-width: 1280px;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: 37% 63%;
+  border-radius: 22px;
+  overflow: hidden;
+  background: #ffffff;
+  box-shadow: 0 28px 70px rgba(24, 39, 75, 0.14);
+}
+
+/* Nút tròn < nằm giữa ranh giới 2 cột giống Hình 2 */
+.vdp-center-back-btn {
+  position: absolute;
+  left: 37%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 15;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: #ffffff;
+  color: #1e293b;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.18);
+  transition: transform 0.2s ease;
+}
+
+.vdp-center-back-btn:hover {
+  transform: translate(-50%, -50%) scale(1.08);
+}
+
+/* CỘT TRÁI - NỀN XANH NAVY ĐẬM */
+.vdp-left-navy {
+  background: #283f6e;
+  color: #ffffff;
+  padding: 40px 38px 36px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 22px;
+}
+
+.vdp-status-chip {
+  display: inline-block;
+  padding: 4px 11px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  font-weight: 600;
+  margin-bottom: 10px;
+}
+
+.vdp-navy-title {
+  margin: 0 0 6px;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  line-height: 1.25;
+}
+
+.vdp-navy-sub {
+  margin: 0;
+  font-size: 13.5px;
+  color: rgba(255, 255, 255, 0.8);
+}
+
+.vdp-spec-group h3 {
+  margin: 0 0 10px;
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.92);
+}
+
+.vdp-spec-group ul {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 0 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.vdp-spec-group li {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+
+.vdp-spec-group li span {
+  color: rgba(255, 255, 255, 0.78);
+}
+
+.vdp-spec-group li strong {
+  font-weight: 600;
+  color: #ffffff;
+  text-align: right;
+}
+
+.vdp-strike-price {
+  text-decoration: line-through;
+  opacity: 0.7;
+  font-weight: 400 !important;
+}
+
+.vdp-highlight-price {
+  font-size: 16px;
+}
+
+.vdp-promo-price {
+  color: #fde047 !important;
+}
+
+.vdp-navy-cta {
+  padding-top: 8px;
+  display: flex;
+  justify-content: center;
+}
+
+.vdp-preorder-btn {
+  background: #ffffff;
+  color: #283f6e;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 13px 28px;
+  border-radius: 8px;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.16);
+  transition:
+    transform 0.2s ease,
+    background 0.2s ease;
+}
+
+.vdp-preorder-btn:hover:not(:disabled) {
+  background: #f8fafc;
+  transform: translateY(-2px);
+}
+
+.vdp-preorder-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* CỘT PHẢI - NỀN TRẮNG */
+.vdp-right-white {
+  background: #ffffff;
+  padding: 40px 48px 36px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.vdp-right-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.vdp-right-title {
+  margin: 0 0 6px;
+  font-size: clamp(1.85rem, 3vw, 2.5rem);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  color: #171717;
+}
+
+.vdp-right-variant {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 400;
+  color: #52525b;
+}
+
+.vdp-right-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.vdp-action-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 10px 15px;
+  border-radius: 999px;
+  background: #f4f4f5;
+  color: #171717;
+  font-size: 13.5px;
+  font-weight: 500;
+}
+
+.vdp-action-icon-btn.is-fav {
+  background: #fff1f1;
+  color: #b80000;
+}
+
+.vdp-consult-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 10px 18px;
+  border-radius: 999px;
+  background: #171717;
+  color: #ffffff;
+  font-size: 13.5px;
+  font-weight: 500;
+}
+
+/* Khu vực ảnh xe lớn + Watermark phía sau */
+.vdp-stage {
+  position: relative;
+  min-height: 330px;
+  margin: 18px 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+
+.vdp-watermark {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: clamp(5rem, 12vw, 10.5rem);
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: #f1f2f5;
+  user-select: none;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.vdp-hero-image {
+  position: relative;
+  z-index: 2;
+  max-height: 310px;
+  width: auto;
+  max-width: 92%;
+  object-fit: contain;
+  border-radius: 14px;
+}
+
+/* 4 Cột thông số nổi bật dưới hình ảnh (giống Hình 2) */
+.vdp-four-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  padding-top: 20px;
+  border-top: 1px solid #f1f5f9;
+}
+
+.vdp-metric-cell span {
+  display: block;
+  font-size: 13px;
+  color: #71717a;
+  margin-bottom: 6px;
+}
+
+.vdp-metric-cell strong {
+  display: block;
+  font-size: clamp(1.15rem, 1.8vw, 1.5rem);
+  font-weight: 700;
+  color: #171717;
+  letter-spacing: -0.02em;
+}
+
+/* Khối thông số kỹ thuật chuyên biệt Ô tô / Xe máy */
+.vdp-extra-section {
+  max-width: 1280px;
+  margin: 28px auto 0;
+}
+
+.vdp-extra-grid {
+  display: grid;
+  grid-template-columns: 1.25fr 1fr;
+  gap: 24px;
+}
+
+.vdp-spec-matrix-card,
+.vdp-desc-card {
+  background: #ffffff;
+  border-radius: 20px;
+  padding: 28px 32px;
+  box-shadow: 0 10px 30px rgba(15, 23, 42, 0.05);
+}
+
+.vdp-section-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: #283f6e;
+  margin-bottom: 18px;
+}
+
+.vdp-matrix-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.vdp-matrix-item {
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+}
+
+.vdp-matrix-item span {
+  display: block;
+  font-size: 12.5px;
+  color: #64748b;
+  margin-bottom: 4px;
+}
+
+.vdp-matrix-item strong {
+  font-size: 15px;
+  color: #0f172a;
+}
+
+.vdp-desc-card h3 {
+  margin: 0 0 10px;
+  font-size: 20px;
+}
+
+.vdp-lead-text {
+  margin: 0 0 12px;
+  font-weight: 500;
+  color: #334155;
+  line-height: 1.6;
+}
+
+.vdp-body-text {
+  margin: 0;
+  color: #64748b;
+  line-height: 1.7;
+  white-space: pre-line;
+}
+
+.vdp-state-box {
+  max-width: 560px;
+  margin: 40px auto;
+  text-align: center;
+  background: #ffffff;
+  padding: 48px 28px;
+  border-radius: 20px;
+}
+
+/* Ngăn kéo Form Liên hệ tư vấn */
+.vdp-drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  background: rgba(15, 23, 42, 0.45);
+  backdrop-filter: blur(4px);
+  display: flex;
+  justify-content: flex-end;
+}
+
+.vdp-consult-panel {
+  width: min(440px, 100vw);
+  height: 100%;
+  background: #ffffff;
+  padding: 32px 28px;
+  overflow-y: auto;
+  box-shadow: -16px 0 48px rgba(0, 0, 0, 0.16);
+}
+
+.vdp-consult-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  padding-bottom: 18px;
+  border-bottom: 1px solid #e5e7eb;
+  margin-bottom: 22px;
+}
+
+.vdp-consult-head h3 {
+  margin: 4px 0;
+  font-size: 22px;
+}
+
+.vdp-consult-head p {
+  margin: 0;
+  font-weight: 600;
+  color: #283f6e;
+}
+
+.vdp-close-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: #f4f4f5;
+  display: grid;
+  place-items: center;
+}
+
+.vdp-consult-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.vdp-consult-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 500;
+  color: #374151;
+}
+
+.vdp-consult-form input,
+.vdp-consult-form textarea {
+  padding: 11px 14px;
+  border: 1px solid #d1d5db;
+  border-radius: 10px;
+  font-size: 15px;
+}
+
+.vdp-consult-success {
+  text-align: center;
+  padding: 36px 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  color: #166534;
+}
+
+/* =========================================================
+   3. RESPONSIVE DESIGN (DESKTOP 3 - TABLET 2 - MOBILE 1)
+   ========================================================= */
+@media (max-width: 1024px) {
+  /* Tablet: 2 thẻ sản phẩm mỗi hàng */
+  .vc-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px;
+  }
+
+  .vdp-showcase-card {
+    grid-template-columns: 1fr;
+  }
+
+  .vdp-center-back-btn {
+    display: none;
+  }
+
+  .vdp-left-navy {
+    order: 2;
+  }
+
+  .vdp-right-white {
+    order: 1;
+    padding: 32px 28px;
+  }
+
+  .vdp-extra-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .vc-section {
+    padding: 44px 20px 64px;
+  }
+
+  /* Mobile: 1 thẻ sản phẩm mỗi hàng */
+  .vc-grid {
+    grid-template-columns: 1fr;
+    gap: 20px;
+  }
+
+  .vc-search-pill {
+    width: 100%;
+  }
+
+  .vdp-wrapper {
+    padding: 88px 16px 64px;
+  }
+
+  .vdp-right-header {
+    flex-direction: column;
+  }
+
+  .vdp-four-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .vdp-matrix-list {
+    grid-template-columns: 1fr;
+  }
+}

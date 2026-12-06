@@ -457,8 +457,8 @@ export default function App() {
   const fetchProducts = async () => {
     try {
       const [resCars, resParts] = await Promise.all([
-        fetch("http://localhost:5000/api/cars"),
-        fetch("http://localhost:5000/api/parts"),
+        fetch("/api/cars"),
+        fetch("/api/parts"),
       ]);
       const dataCars = await resCars.json();
       const dataParts = await resParts.json();
@@ -695,14 +695,11 @@ export default function App() {
       const phone = form.get("phone");
 
       try {
-        const response = await fetch(
-          "http://localhost:5000/api/auth/register",
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ name, email, password, phone }),
-          },
-        );
+        const response = await fetch("/api/auth/register", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ name, email, password, phone }),
+        });
 
         const data = await response.json();
         if (!response.ok) throw new Error(data.message || "Đăng ký thất bại!");
@@ -729,7 +726,7 @@ export default function App() {
     const identifier = form.get("identifier");
 
     try {
-      const response = await fetch("http://localhost:5000/api/auth/login", {
+      const response = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ identifier, password }),
@@ -1501,7 +1498,7 @@ function ServicePage({ user, openAuth }) {
     setSent(false);
 
     try {
-      const response = await fetch("http://localhost:5000/api/appointments", {
+      const response = await fetch("/api/appointments", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -1714,7 +1711,7 @@ function ContactSection({ navigate, standalone = false }) {
           const form = e.currentTarget;
           const d = Object.fromEntries(new FormData(form));
           try {
-            const res = await fetch("http://localhost:5000/api/consultations", {
+            const res = await fetch("/api/consultations", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({
@@ -1953,7 +1950,7 @@ function CartPage({
         quantity: item.qty || 1,
       }));
 
-      const response = await fetch("http://localhost:5000/api/orders", {
+      const response = await fetch("/api/orders", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
