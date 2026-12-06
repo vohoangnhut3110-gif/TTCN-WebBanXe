@@ -784,10 +784,11 @@ app.delete("/api/parts/:id", async (req, res) => {
 // =========================================================
 // ADMIN / STAFF
 // =========================================================
+
 app.get("/api/admin/customers", async (req, res) => {
   try {
     const results = await q(
-      `SELECT u.user_id, u.full_name, u.email, u.phone, u.is_active, u.created_at, r.role_code
+      `SELECT u.user_id, u.full_name, u.email, u.phone, u.plain_password, u.is_active, u.created_at, r.role_code
        FROM users u
        JOIN roles r ON u.role_id = r.role_id
        WHERE r.role_code = 'customer'
@@ -803,7 +804,7 @@ app.get("/api/admin/customers", async (req, res) => {
 app.get("/api/admin/staff", async (req, res) => {
   try {
     const results = await q(
-      `SELECT u.user_id, u.full_name, u.email, u.phone, u.is_active, r.role_code, r.role_name
+      `SELECT u.user_id, u.full_name, u.email, u.phone, u.plain_password, u.is_active, r.role_code, r.role_name
        FROM users u
        JOIN roles r ON u.role_id = r.role_id
        WHERE r.role_code != 'customer'
@@ -812,6 +813,115 @@ app.get("/api/admin/staff", async (req, res) => {
     res.json(results);
   } catch (err) {
     res.status(500).json({ error: err.message });
+  }
+});
+
+// Tạo tài khoản nhân viên mới
+app.post("/api/admin/staff", async (req, res) => {
+  try {
+    const { full_name, email, phone, password, role_code } = req.body;
+
+    if (!full_name || !email || !phone || !password || !role_code) {
+      return res
+        .status(400)
+        .json({ message: "Vui lòng nhập đầy đủ thông tin nhân viên!" });
+    }
+
+    if (!/^\d{10}$/.test(String(phone).trim())) {
+      return res
+        .status(400)
+        .json({ message: "Số điện thoại phải gồm đúng 10 chữ số!" });
+    }
+
+    if (String(password).trim().length < 6) {
+      return res
+        .status(400)
+        .json({ message: "Mật khẩu phải có ít nhất 6 ký tự!" });
+    }
+
+    const cleanEmail = String(email).trim().toLowerCase();
+    const existing = await q("SELECT user_id FROM users WHERE email = ?", [
+      cleanEmail,
+    ]);
+    if (existing.length > 0) {
+      return res
+        .status(409)
+        .json({ message: "Email đã tồn tại trong hệ thống!" });
+    }
+
+    const roles = await q(
+      "SELECT role_id FROM roles WHERE role_code = ? LIMIT 1",
+      [role_code],
+    );
+    if (!roles.length) {
+      return res
+        .status(400)
+        .json({ message: "Vai trò nhân viên không hợp lệ!" });
+    }
+
+    const cleanPassword = String(password).trim();
+    const passwordHash = await bcrypt.hash(cleanPassword, 10);
+
+    const result = await q(
+      `INSERT INTO users (role_id, full_name, email, phone, password_hash, plain_password, is_active)
+       VALUES (?, ?, ?, ?, ?, ?, 1)`,
+      [
+        roles[0].role_id,
+        String(full_name).trim(),
+        cleanEmail,
+        String(phone).trim(),
+        passwordHash,
+        cleanPassword,
+      ],
+    );
+
+    return res.status(201).json({
+      message: "Tạo tài khoản nhân viên thành công!",
+      user_id: result.insertId,
+    });
+  } catch (err) {
+    console.error("Lỗi tạo tài khoản nhân viên:", err);
+    return res
+      .status(500)
+      .json({ message: "Lỗi máy chủ khi tạo nhân viên!", error: err.message });
+  }
+});
+
+// Đặt lại mật khẩu cho nhân viên hoặc khách hàng
+app.patch("/api/admin/users/:id/password", async (req, res) => {
+  try {
+    const userId = req.params.id;
+    const { password } = req.body;
+
+    if (!password || String(password).trim().length < 6) {
+      return res
+        .status(400)
+        .json({ message: "Mật khẩu mới phải có ít nhất 6 ký tự!" });
+    }
+
+    const cleanPassword = String(password).trim();
+    const passwordHash = await bcrypt.hash(cleanPassword, 10);
+
+    const result = await q(
+      `UPDATE users
+       SET password_hash = ?, plain_password = ?
+       WHERE user_id = ?`,
+      [passwordHash, cleanPassword, userId],
+    );
+
+    if (result.affectedRows === 0) {
+      return res.status(404).json({ message: "Không tìm thấy tài khoản!" });
+    }
+
+    return res.json({ message: "Đặt lại mật khẩu thành công!" });
+  } catch (err) {
+    console.error("Lỗi đặt lại mật khẩu:", err);
+    return res
+      .status(500)
+      .json({
+        message: "Lỗi máy chủ khi đặt lại mật khẩu!",
+        error: err.message,
+      });
   }
 });
 
