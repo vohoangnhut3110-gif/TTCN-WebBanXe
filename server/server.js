@@ -164,21 +164,42 @@ app.post("/api/auth/register", async (req, res) => {
 
 app.post("/api/auth/login", async (req, res) => {
   try {
-    const { email, password } = req.body;
-    if (!email || !password) {
+    const {
+      email,
+      phone,
+      identifier,
+      login,
+      emailOrPhone,
+      phoneOrEmail,
+      username,
+      password,
+    } = req.body;
+
+    const rawLogin =
+      identifier ||
+      email ||
+      phone ||
+      login ||
+      emailOrPhone ||
+      phoneOrEmail ||
+      username;
+
+    if (!rawLogin || !String(rawLogin).trim() || !password) {
       return res
         .status(400)
         .json({ message: "Vui lòng nhập email và mật khẩu!" });
     }
+
+    const loginValue = String(rawLogin).trim().toLowerCase();
 
     const rows = await q(
       `SELECT u.user_id, u.full_name, u.email, u.phone, u.password_hash, u.is_active,
               r.role_code, r.role_name
        FROM users u
        JOIN roles r ON u.role_id = r.role_id
-       WHERE u.email = ?
+       WHERE LOWER(u.email) = ? OR u.phone = ?
        LIMIT 1`,
-      [email.trim().toLowerCase()],
+      [loginValue, loginValue],
     );
 
     if (!rows.length) {
