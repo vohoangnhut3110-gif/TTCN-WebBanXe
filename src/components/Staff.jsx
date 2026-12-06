@@ -24,7 +24,7 @@ import {
 } from "lucide-react";
 import "./dashboard.css";
 
-const API = import.meta.env.VITE_API_URL || "http://localhost:5000";
+const API = import.meta.env.VITE_API_URL || "";
 
 const money = (value) =>
   new Intl.NumberFormat("vi-VN", {
