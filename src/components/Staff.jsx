@@ -48,6 +48,47 @@ const orderTypeText = (value) =>
   value ||
   "—";
 
+const getOrderCategory = (order) => {
+  if (order?.primary_category) return order.primary_category;
+  if (Array.isArray(order?.product_categories) && order.product_categories[0]) {
+    return order.product_categories[0];
+  }
+  const label = String(order?.vehicle_types || "").toLowerCase();
+  if (label.includes("xe máy")) return "motorcycle";
+  if (label.includes("ô tô") || label.includes("oto")) return "car";
+  return order?.order_type === "vehicle" ? "car" : "spare_part";
+};
+
+const orderCategoryLabel = (category) =>
+  ({
+    motorcycle: "Xe máy",
+    car: "Xe ô tô",
+    spare_part: "Phụ tùng",
+  })[category] || "Phụ tùng";
+
+const orderCategoryBadgeStyle = (category) =>
+  ({
+    motorcycle: {
+      background: "#eff6ff",
+      color: "#1d4ed8",
+      border: "1px solid #bfdbfe",
+    },
+    car: {
+      background: "#fef2f2",
+      color: "#b91c1c",
+      border: "1px solid #fecaca",
+    },
+    spare_part: {
+      background: "#fefce8",
+      color: "#a16207",
+      border: "1px solid #fef08a",
+    },
+  })[category] || {
+    background: "#f4f4f5",
+    color: "#3f3f46",
+    border: "1px solid #e4e4e7",
+  };
+
 const statusText = (value) =>
   ({
     new: "Mới",
@@ -274,6 +315,7 @@ export default function Staff({ user }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [query, setQuery] = useState("");
+  const [orderCategoryFilter, setOrderCategoryFilter] = useState("all");
   const [modal, setModal] = useState(null);
   const [depositInput, setDepositInput] = useState("");
   const [saving, setSaving] = useState(false);
@@ -369,13 +411,52 @@ export default function Staff({ user }) {
 
   const scopedOrders = useMemo(
     () =>
-      data.orders.filter((r) =>
-        `${r.order_code} ${r.customer_name} ${r.customer_phone} ${r.vehicle_types || ""} ${r.vehicle_names || ""} ${r.customer_note || ""}`
+      data.orders.filter((r) => {
+        const itemsText = (r.items || [])
+          .map((it) => `${it.product_prefix} ${it.product_name}`)
+          .join(" ");
+        return `${r.order_code} ${r.customer_name} ${r.customer_phone} ${r.category_labels || ""} ${r.product_summary || ""} ${itemsText} ${r.customer_note || ""}`
           .toLowerCase()
-          .includes(query.toLowerCase()),
-      ),
+          .includes(query.toLowerCase());
+      }),
     [data.orders, query],
   );
+
+  const orderCategoryCounts = useMemo(() => {
+    const counts = {
+      all: scopedOrders.length,
+      motorcycle: 0,
+      car: 0,
+      spare_part: 0,
+    };
+    scopedOrders.forEach((order) => {
+      const cat = getOrderCategory(order);
+      if (counts[cat] !== undefined) counts[cat] += 1;
+    });
+    return counts;
+  }, [scopedOrders]);
+
+  const filteredOrdersByCategory = useMemo(() => {
+    if (orderCategoryFilter === "all") return scopedOrders;
+    return scopedOrders.filter(
+      (order) => getOrderCategory(order) === orderCategoryFilter,
+    );
+  }, [scopedOrders, orderCategoryFilter]);
+
+  const filteredCategoryMoney = useMemo(() => {
+    return filteredOrdersByCategory
+      .filter((o) => o.order_status !== "cancelled")
+      .reduce(
+        (acc, order) => {
+          const { total, paid, remaining } = getOrderMoney(order);
+          acc.total += total;
+          acc.paid += paid;
+          acc.remaining += remaining;
+          return acc;
+        },
+        { total: 0, paid: 0, remaining: 0 },
+      );
+  }, [filteredOrdersByCategory]);
 
   const scopedParts = useMemo(
     () =>
@@ -681,22 +762,54 @@ export default function Staff({ user }) {
       ),
     },
     {
-      key: "order_type",
-      label: "Loại đơn",
-      render: (r) => orderTypeText(r.order_type),
+      key: "primary_category",
+      label: "Phân loại",
+      render: (r) => {
+        const cat = getOrderCategory(r);
+        return (
+          <span
+            style={{
+              ...orderCategoryBadgeStyle(cat),
+              display: "inline-block",
+              padding: "4px 10px",
+              borderRadius: "999px",
+              fontSize: "12px",
+              fontWeight: 600,
+              whiteSpace: "nowrap",
+            }}
+          >
+            {r.category_labels || orderCategoryLabel(cat)}
+          </span>
+        );
+      },
     },
     {
-      key: "vehicle_types",
-      label: "Loại xe",
-      render: (r) =>
-        r.vehicle_types || (r.order_type === "vehicle" ? "Xe" : "Phụ tùng"),
-    },
-    {
-      key: "vehicle_names",
-      label: "Tên xe",
-      render: (r) => (
-        <strong>{r.vehicle_names || r.customer_note || "—"}</strong>
-      ),
+      key: "product_summary",
+      label: "Sản phẩm đặt mua",
+      render: (r) => {
+        if (Array.isArray(r.items) && r.items.length > 0) {
+          return (
+            <div style={{ display: "grid", gap: "4px", minWidth: "200px" }}>
+              {r.items.map((it, idx) => (
+                <div
+                  key={it.order_item_id || idx}
+                  style={{ fontSize: "13px", lineHeight: 1.4 }}
+                >
+                  <span style={{ color: "#71717a", fontWeight: 500 }}>
+                    {it.product_prefix}:{" "}
+                  </span>
+                  <strong>{it.product_name}</strong>
+                  <span style={{ color: "#52525b", fontSize: "12px" }}>
+                    {" "}
+                    (SL: {it.quantity})
+                  </span>
+                </div>
+              ))}
+            </div>
+          );
+        }
+        return <strong>{r.product_summary || r.customer_note || "—"}</strong>;
+      },
     },
     {
       key: "total_amount",
@@ -1422,10 +1535,81 @@ export default function Staff({ user }) {
 
           {tab === "orders" && (
             <section className="dash-panel">
+              <div
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  flexWrap: "wrap",
+                  gap: "12px",
+                  marginBottom: "16px",
+                  paddingBottom: "14px",
+                  borderBottom: "1px solid #e4e4e7",
+                }}
+              >
+                <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+                  {[
+                    ["all", "Tất cả đơn"],
+                    ["motorcycle", "Xe máy"],
+                    ["car", "Xe ô tô"],
+                    ["spare_part", "Phụ tùng"],
+                  ].map(([key, label]) => {
+                    const active = orderCategoryFilter === key;
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        onClick={() => setOrderCategoryFilter(key)}
+                        style={{
+                          padding: "8px 14px",
+                          borderRadius: "10px",
+                          border: active
+                            ? "1px solid #18181b"
+                            : "1px solid #e4e4e7",
+                          background: active ? "#18181b" : "#fff",
+                          color: active ? "#fff" : "#3f3f46",
+                          fontWeight: 600,
+                          fontSize: "13px",
+                          cursor: "pointer",
+                        }}
+                      >
+                        {label} ({orderCategoryCounts[key] || 0})
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div
+                  style={{
+                    display: "flex",
+                    gap: "16px",
+                    flexWrap: "wrap",
+                    fontSize: "13px",
+                  }}
+                >
+                  <span>
+                    Tổng giá trị: <b>{money(filteredCategoryMoney.total)}</b>
+                  </span>
+                  <span>
+                    Đã cọc / thu:{" "}
+                    <b style={{ color: "#16a34a" }}>
+                      {money(filteredCategoryMoney.paid)}
+                    </b>
+                  </span>
+                  <span>
+                    Còn lại:{" "}
+                    <b style={{ color: "#dc2626" }}>
+                      {money(filteredCategoryMoney.remaining)}
+                    </b>
+                  </span>
+                </div>
+              </div>
+
               <DataTable
                 columns={orderColumns}
-                rows={scopedOrders}
+                rows={filteredOrdersByCategory}
                 renderActions={renderOrderActions}
+                empty="Chưa có đơn hàng nào trong nhóm này."
               />
             </section>
           )}
@@ -1770,6 +1954,21 @@ export default function Staff({ user }) {
                       <div>
                         Khách hàng: <b>{modal.order.customer_name}</b> (
                         {modal.order.customer_phone})
+                      </div>
+                      <div>
+                        Phân loại:{" "}
+                        <b>
+                          {modal.order.category_labels ||
+                            orderCategoryLabel(getOrderCategory(modal.order))}
+                        </b>
+                      </div>
+                      <div>
+                        Sản phẩm:{" "}
+                        <b>
+                          {modal.order.product_summary ||
+                            modal.order.customer_note ||
+                            "—"}
+                        </b>
                       </div>
                       <div>
                         Tổng giá trị đơn: <b>{money(total)}</b>

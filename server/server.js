@@ -54,6 +54,7 @@ const db = mysql.createPool({
   user: process.env.DB_USER,
   password: process.env.DB_PASSWORD,
   database: process.env.DB_NAME,
+  timezone: "+07:00",
   waitForConnections: true,
   connectionLimit: 10,
   maxIdle: 5,
@@ -983,6 +984,15 @@ app.get("/api/roles", async (req, res) => {
 // =========================================================
 // ORDERS / PAYMENTS / REVENUE
 // =========================================================
+const CATEGORY_META = {
+  motorcycle: { label: "Xe máy", prefix: "Tên xe máy", dbOrderType: "vehicle" },
+  car: { label: "Xe ô tô", prefix: "Tên ô tô", dbOrderType: "vehicle" },
+  spare_part: {
+    label: "Phụ tùng",
+    prefix: "Tên phụ tùng",
+    dbOrderType: "spare_part",
+  },
+};
 app.post("/api/orders", async (req, res) => {
   try {
     const {
@@ -1011,12 +1021,6 @@ app.post("/api/orders", async (req, res) => {
       return res.status(400).json({ message: "Giỏ hàng trống!" });
     }
 
-    const validOrderType = ["vehicle", "spare_part"].includes(order_type)
-      ? order_type
-      : items.some((x) => x.variant_id || x.item_type === "vehicle")
-        ? "vehicle"
-        : "spare_part";
-
     const validDelivery = ["pickup", "delivery", "installation"].includes(
       delivery_method,
     )
@@ -1033,126 +1037,218 @@ app.post("/api/orders", async (req, res) => {
       ? payment_method
       : "bank_transfer";
 
-    const computedSubtotal =
-      subtotal != null
-        ? Number(subtotal)
-        : items.reduce(
-            (sum, it) =>
-              sum + (Number(it.unit_price) || 0) * (Number(it.quantity) || 1),
-            0,
-          );
-    const computedDiscount = Math.max(0, Number(discount_amount) || 0);
-    const computedTotal =
-      total_amount != null
-        ? Math.max(0, Number(total_amount))
-        : Math.max(0, computedSubtotal - computedDiscount);
-
-    const orderCode = `ORD-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
-    const paymentCode = `PAY-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
-
-    const noteSummary =
-      note ||
-      items
-        .map(
-          (it) =>
-            `${it.name || it.item_name_snapshot} (SL: ${it.quantity || 1})`,
-        )
-        .join(", ");
-
-    await beginTx();
-
-    // 1. Lưu đơn hàng kèm tổng tiền (subtotal, total_amount) vào bảng orders
-    // 1. Lưu đơn hàng vào bảng orders
-    const orderResult = await q(
-      `INSERT INTO orders (
-        order_code,
-        customer_id,
-        order_type,
-        order_status,
-        customer_name,
-        customer_phone,
-        customer_email,
-        delivery_method,
-        delivery_address,
-        subtotal,
-        discount_amount,
-        total_amount,
-        paid_amount,
-        remaining_amount,
-        customer_note
-      ) VALUES (?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`,
-      [
-        orderCode,
-        customer_id,
-        validOrderType,
-        customer_name.trim(),
-        customer_phone.trim(),
-        customer_email || null,
-        validDelivery,
-        delivery_address || null,
-        computedSubtotal,
-        computedDiscount,
-        computedTotal,
-        computedTotal,
-        noteSummary,
-      ],
-    );
-    const orderId = orderResult.insertId;
-
-    // 2. Lưu từng dòng sản phẩm vào bảng order_items
+    // Phân loại từng sản phẩm thành: motorcycle (Xe máy), car (Xe ô tô), spare_part (Phụ tùng)
+    const enrichedItems = [];
     for (const item of items) {
       const qty = Math.max(1, Number(item.quantity) || 1);
       const unitPrice = Math.max(0, Number(item.unit_price) || 0);
-      const lineTotal = unitPrice * qty;
       const variantId = item.variant_id ? Number(item.variant_id) : null;
       const partId = item.part_id ? Number(item.part_id) : null;
+      const rawName = (
+        item.name ||
+        item.item_name_snapshot ||
+        "Sản phẩm"
+      ).trim();
 
-      await q(
-        `INSERT INTO order_items (
-          order_id, variant_id, part_id, item_name_snapshot, sku_snapshot,
-          unit_price, quantity, line_total, deposit_amount
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0.00)`,
-        [
-          orderId,
-          variantId,
-          partId,
-          item.name || item.item_name_snapshot || "Sản phẩm",
-          item.sku || null,
-          unitPrice,
-          qty,
-          lineTotal,
-        ],
-      );
+      let category = "spare_part";
+      let resolvedName = rawName;
 
-      // Giảm tồn kho nếu là phụ tùng
       if (partId) {
-        await q(
-          `UPDATE spare_parts
-           SET stock_quantity = GREATEST(0, stock_quantity - ?)
-           WHERE part_id = ?`,
-          [qty, partId],
+        category = "spare_part";
+      } else if (variantId) {
+        const vRows = await q(
+          `SELECT v.vehicle_type, v.vehicle_name
+           FROM vehicle_variants vv
+           JOIN vehicles v ON vv.vehicle_id = v.vehicle_id
+           WHERE vv.variant_id = ? LIMIT 1`,
+          [variantId],
         );
+        if (vRows.length) {
+          category =
+            vRows[0].vehicle_type === "motorcycle" ? "motorcycle" : "car";
+          resolvedName = vRows[0].vehicle_name || rawName;
+        } else {
+          category = item.vehicle_type === "motorcycle" ? "motorcycle" : "car";
+        }
+      } else if (order_type === "vehicle" || item.item_type === "vehicle") {
+        const byName = await q(
+          `SELECT vehicle_type, vehicle_name FROM vehicles WHERE vehicle_name = ? LIMIT 1`,
+          [rawName],
+        );
+        if (byName.length) {
+          category =
+            byName[0].vehicle_type === "motorcycle" ? "motorcycle" : "car";
+          resolvedName = byName[0].vehicle_name || rawName;
+        } else {
+          category = item.vehicle_type === "motorcycle" ? "motorcycle" : "car";
+        }
       }
+
+      enrichedItems.push({
+        variantId,
+        partId,
+        category,
+        resolvedName,
+        sku: item.sku || null,
+        unitPrice,
+        qty,
+        lineTotal: unitPrice * qty,
+      });
     }
 
-    // 3. Ghi nhận giao dịch doanh thu vào bảng payments
-    const paymentResult = await q(
-      `INSERT INTO payments (
-        order_id, payment_code, payment_type, payment_method,
-        amount, payment_status, paid_at
-      ) VALUES (?, ?, 'full', ?, ?, 'success', NOW())`,
-      [orderId, paymentCode, validPaymentMethod, computedTotal],
-    );
+    // Tách thành từng nhóm đơn hàng riêng: Xe máy, Xe ô tô, Phụ tùng
+    const groupOrder = ["motorcycle", "car", "spare_part"];
+    const groups = groupOrder
+      .map((cat) => ({
+        category: cat,
+        meta: CATEGORY_META[cat],
+        items: enrichedItems.filter((it) => it.category === cat),
+      }))
+      .filter((g) => g.items.length > 0);
+
+    const allSubtotal =
+      subtotal != null
+        ? Number(subtotal)
+        : enrichedItems.reduce((sum, it) => sum + it.lineTotal, 0);
+    const totalDiscount = Math.max(0, Number(discount_amount) || 0);
+    const allTotal =
+      total_amount != null
+        ? Math.max(0, Number(total_amount))
+        : Math.max(0, allSubtotal - totalDiscount);
+
+    await beginTx();
+
+    const createdOrders = [];
+    let remainingDiscount = totalDiscount;
+
+    for (let idx = 0; idx < groups.length; idx++) {
+      const group = groups[idx];
+      const groupSubtotal = group.items.reduce(
+        (sum, it) => sum + it.lineTotal,
+        0,
+      );
+
+      let groupDiscount = 0;
+      if (totalDiscount > 0 && allSubtotal > 0) {
+        groupDiscount =
+          idx === groups.length - 1
+            ? remainingDiscount
+            : Math.min(
+                remainingDiscount,
+                Math.round((totalDiscount * groupSubtotal) / allSubtotal),
+              );
+        remainingDiscount = Math.max(0, remainingDiscount - groupDiscount);
+      }
+
+      const groupTotal =
+        groups.length === 1
+          ? allTotal
+          : Math.max(0, groupSubtotal - groupDiscount);
+
+      const orderCode = `ORD-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+      const paymentCode = `PAY-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+
+      const itemsText = group.items
+        .map((it) => `${group.meta.prefix}: ${it.resolvedName} (SL: ${it.qty})`)
+        .join(", ");
+      const noteSummary = note
+        ? `[${group.meta.label}] ${itemsText} — Ghi chú: ${note}`
+        : `[${group.meta.label}] ${itemsText}`;
+
+      const orderResult = await q(
+        `INSERT INTO orders (
+          order_code,
+          customer_id,
+          order_type,
+          order_status,
+          customer_name,
+          customer_phone,
+          customer_email,
+          delivery_method,
+          delivery_address,
+          subtotal,
+          discount_amount,
+          total_amount,
+          paid_amount,
+          remaining_amount,
+          customer_note
+        ) VALUES (?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`,
+        [
+          orderCode,
+          customer_id,
+          group.meta.dbOrderType,
+          customer_name.trim(),
+          customer_phone.trim(),
+          customer_email || null,
+          validDelivery,
+          delivery_address || null,
+          groupSubtotal,
+          groupDiscount,
+          groupTotal,
+          groupTotal,
+          noteSummary,
+        ],
+      );
+      const orderId = orderResult.insertId;
+
+      for (const item of group.items) {
+        await q(
+          `INSERT INTO order_items (
+            order_id, variant_id, part_id, item_name_snapshot, sku_snapshot,
+            unit_price, quantity, line_total, deposit_amount
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0.00)`,
+          [
+            orderId,
+            item.variantId,
+            item.partId,
+            item.resolvedName,
+            item.sku,
+            item.unitPrice,
+            item.qty,
+            item.lineTotal,
+          ],
+        );
+
+        if (item.partId) {
+          await q(
+            `UPDATE spare_parts
+             SET stock_quantity = GREATEST(0, stock_quantity - ?)
+             WHERE part_id = ?`,
+            [item.qty, item.partId],
+          );
+        }
+      }
+
+      const paymentResult = await q(
+        `INSERT INTO payments (
+          order_id, payment_code, payment_type, payment_method,
+          amount, payment_status, paid_at
+        ) VALUES (?, ?, 'full', ?, ?, 'success', NOW())`,
+        [orderId, paymentCode, validPaymentMethod, groupTotal],
+      );
+
+      createdOrders.push({
+        order_id: orderId,
+        order_code: orderCode,
+        category: group.category,
+        category_label: group.meta.label,
+        payment_id: paymentResult.insertId,
+        payment_code: paymentCode,
+        total_amount: groupTotal,
+      });
+    }
 
     await commitTx();
 
+    const firstOrder = createdOrders[0];
     return res.status(201).json({
-      message: "Đặt hàng và ghi nhận doanh thu thành công!",
-      order_id: orderId,
-      order_code: orderCode,
-      payment_id: paymentResult.insertId,
-      payment_code: paymentCode,
-      total_amount: computedTotal,
+      message: "Đặt hàng thành công!",
+      order_id: firstOrder.order_id,
+      order_code: firstOrder.order_code,
+      payment_id: firstOrder.payment_id,
+      payment_code: firstOrder.payment_code,
+      total_amount: allTotal,
+      orders: createdOrders,
     });
   } catch (error) {
     await rollbackTx();
@@ -1161,6 +1257,127 @@ app.post("/api/orders", async (req, res) => {
       message: "Không thể tạo đơn hàng!",
       error: error.message,
     });
+  }
+});
+
+app.get("/api/orders", async (req, res) => {
+  try {
+    const { status, type } = req.query;
+    let sql = `SELECT o.* FROM orders o WHERE 1=1`;
+    const params = [];
+    if (status) {
+      sql += " AND o.order_status = ?";
+      params.push(status);
+    }
+    if (type) {
+      sql += " AND o.order_type = ?";
+      params.push(type);
+    }
+    sql += " ORDER BY o.created_at DESC LIMIT 200";
+    const orders = await q(sql, params);
+
+    if (!orders.length) {
+      return res.json([]);
+    }
+
+    const orderIds = orders.map((o) => o.order_id);
+    const itemRows = await q(
+      `SELECT
+         oi.order_item_id,
+         oi.order_id,
+         oi.variant_id,
+         oi.part_id,
+         oi.item_name_snapshot,
+         oi.sku_snapshot,
+         oi.unit_price,
+         oi.quantity,
+         oi.line_total,
+         COALESCE(v.vehicle_type, v_by_name.vehicle_type) AS vehicle_type,
+         COALESCE(v.vehicle_name, v_by_name.vehicle_name) AS vehicle_name,
+         sp.part_name,
+         sp.category AS part_category
+       FROM order_items oi
+       LEFT JOIN vehicle_variants vv ON oi.variant_id = vv.variant_id
+       LEFT JOIN vehicles v ON vv.vehicle_id = v.vehicle_id
+       LEFT JOIN spare_parts sp ON oi.part_id = sp.part_id
+       LEFT JOIN vehicles v_by_name
+         ON oi.variant_id IS NULL
+         AND oi.part_id IS NULL
+         AND v_by_name.vehicle_name = oi.item_name_snapshot
+       WHERE oi.order_id IN (?)
+       ORDER BY oi.order_item_id ASC`,
+      [orderIds],
+    );
+
+    const itemsByOrder = new Map();
+    for (const row of itemRows) {
+      if (!itemsByOrder.has(row.order_id)) {
+        itemsByOrder.set(row.order_id, []);
+      }
+      itemsByOrder.get(row.order_id).push(row);
+    }
+
+    const enrichedOrders = orders.map((order) => {
+      const rawItems = itemsByOrder.get(order.order_id) || [];
+      const items = rawItems.map((it) => {
+        let category = "spare_part";
+        if (it.vehicle_type === "motorcycle") category = "motorcycle";
+        else if (it.vehicle_type === "car") category = "car";
+        else if (it.part_id) category = "spare_part";
+        else if (order.order_type === "vehicle") category = "car";
+
+        const meta = CATEGORY_META[category];
+        const productName =
+          it.vehicle_name ||
+          it.part_name ||
+          it.item_name_snapshot ||
+          "Sản phẩm";
+
+        return {
+          order_item_id: it.order_item_id,
+          category,
+          category_label: meta.label,
+          product_prefix: meta.prefix,
+          product_name: productName,
+          sku: it.sku_snapshot || null,
+          quantity: Number(it.quantity) || 1,
+          unit_price: Number(it.unit_price) || 0,
+          line_total: Number(it.line_total) || 0,
+        };
+      });
+
+      const categories = items.length
+        ? [...new Set(items.map((it) => it.category))]
+        : [order.order_type === "vehicle" ? "car" : "spare_part"];
+
+      const primaryCategory = categories[0];
+      const categoryLabels = categories
+        .map((c) => CATEGORY_META[c]?.label || "Phụ tùng")
+        .join(", ");
+      const productSummary = items.length
+        ? items
+            .map(
+              (it) =>
+                `${it.product_prefix}: ${it.product_name} (x${it.quantity})`,
+            )
+            .join(", ")
+        : order.customer_note || "—";
+
+      return {
+        ...order,
+        items,
+        product_categories: categories,
+        primary_category: primaryCategory,
+        category_labels: categoryLabels,
+        product_summary: productSummary,
+        vehicle_types: categoryLabels,
+        vehicle_names: productSummary,
+      };
+    });
+
+    res.json(enrichedOrders);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
   }
 });
 
