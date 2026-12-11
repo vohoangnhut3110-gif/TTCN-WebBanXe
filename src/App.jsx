@@ -1972,9 +1972,7 @@ function CartPage({
         throw new Error(data.message || "Đặt hàng thất bại!");
       }
 
-      setNotice(
-        `Đặt hàng thành công (${data.order_code})! Đã ghi nhận doanh thu ${fmt(data.total_amount)}.`,
-      );
+      setNotice("Đặt hàng thành công");
       persistCart([]);
       setNote("");
     } catch (error) {

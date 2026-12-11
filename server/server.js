@@ -6,6 +6,10 @@ const multer = require("multer");
 const path = require("path");
 const fs = require("fs");
 require("dotenv").config();
+const { AsyncLocalStorage } = require("async_hooks");
+require("dotenv").config();
+
+const txStorage = new AsyncLocalStorage();
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -43,27 +47,46 @@ const upload = multer({
 
 // Kết nối MariaDB / MySQL
 
-const db = mysql.createConnection({
+// ✅ THAY BẰNG ĐOẠN NÀY:
+const db = mysql.createPool({
   host: process.env.DB_HOST,
   port: Number(process.env.DB_PORT || 3306),
   user: process.env.DB_USER,
   password: process.env.DB_PASSWORD,
   database: process.env.DB_NAME,
+  waitForConnections: true,
+  connectionLimit: 10,
+  maxIdle: 5,
+  idleTimeout: 10000,
+  queueLimit: 0,
+  enableKeepAlive: true,
+  keepAliveInitialDelay: 5000,
 });
 
-db.connect((err) => {
+db.on("connection", (conn) => {
+  conn.query("SET time_zone = '+07:00'");
+  conn.on("error", (err) => {
+    console.warn(
+      "Kết nối MySQL bị ngắt (tự tạo lại khi có request):",
+      err.code,
+    );
+  });
+});
+
+db.getConnection((err, conn) => {
   if (err) {
     console.error("Lỗi kết nối Database:", err.message);
     process.exit(1);
   }
-
   console.log("Đã kết nối thành công với Hostinger MySQL!");
+  conn.release();
 });
 
 // Helper: query promise
 const q = (sql, params = []) =>
   new Promise((resolve, reject) => {
-    db.query(sql, params, (err, results) => {
+    const runner = txStorage.getStore() || db;
+    runner.query(sql, params, (err, results) => {
       if (err) reject(err);
       else resolve(results);
     });
@@ -71,17 +94,40 @@ const q = (sql, params = []) =>
 
 const beginTx = () =>
   new Promise((resolve, reject) => {
-    db.beginTransaction((err) => (err ? reject(err) : resolve()));
+    db.getConnection((err, conn) => {
+      if (err) return reject(err);
+      conn.beginTransaction((txErr) => {
+        if (txErr) {
+          conn.release();
+          return reject(txErr);
+        }
+        txStorage.enterWith(conn);
+        resolve();
+      });
+    });
   });
 
 const commitTx = () =>
   new Promise((resolve, reject) => {
-    db.commit((err) => (err ? reject(err) : resolve()));
+    const conn = txStorage.getStore();
+    if (!conn) return resolve();
+    conn.commit((err) => {
+      conn.release();
+      txStorage.enterWith(undefined);
+      if (err) return reject(err);
+      resolve();
+    });
   });
 
 const rollbackTx = () =>
   new Promise((resolve) => {
-    db.rollback(() => resolve());
+    const conn = txStorage.getStore();
+    if (!conn) return resolve();
+    conn.rollback(() => {
+      conn.release();
+      txStorage.enterWith(undefined);
+      resolve();
+    });
   });
 
 // =========================================================
@@ -916,12 +962,10 @@ app.patch("/api/admin/users/:id/password", async (req, res) => {
     return res.json({ message: "Đặt lại mật khẩu thành công!" });
   } catch (err) {
     console.error("Lỗi đặt lại mật khẩu:", err);
-    return res
-      .status(500)
-      .json({
-        message: "Lỗi máy chủ khi đặt lại mật khẩu!",
-        error: err.message,
-      });
+    return res.status(500).json({
+      message: "Lỗi máy chủ khi đặt lại mật khẩu!",
+      error: err.message,
+    });
   }
 });
 
@@ -1018,6 +1062,7 @@ app.post("/api/orders", async (req, res) => {
     await beginTx();
 
     // 1. Lưu đơn hàng kèm tổng tiền (subtotal, total_amount) vào bảng orders
+    // 1. Lưu đơn hàng vào bảng orders
     const orderResult = await q(
       `INSERT INTO orders (
         order_code,
@@ -1032,8 +1077,10 @@ app.post("/api/orders", async (req, res) => {
         subtotal,
         discount_amount,
         total_amount,
+        paid_amount,
+        remaining_amount,
         customer_note
-      ) VALUES (?, ?, ?, 'paid', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ) VALUES (?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`,
       [
         orderCode,
         customer_id,
@@ -1046,10 +1093,10 @@ app.post("/api/orders", async (req, res) => {
         computedSubtotal,
         computedDiscount,
         computedTotal,
+        computedTotal,
         noteSummary,
       ],
     );
-
     const orderId = orderResult.insertId;
 
     // 2. Lưu từng dòng sản phẩm vào bảng order_items
@@ -1117,20 +1164,131 @@ app.post("/api/orders", async (req, res) => {
   }
 });
 
+app.put("/api/orders/:id/payment", async (req, res) => {
+  try {
+    const orderId = req.params.id;
+    const { amount, payment_method = "bank_transfer" } = req.body;
+    const payAmount = Number(amount) || 0;
+
+    if (payAmount <= 0) {
+      return res
+        .status(400)
+        .json({ message: "Số tiền thanh toán phải lớn hơn 0!" });
+    }
+
+    const rows = await q(
+      `SELECT order_id, order_code, total_amount, paid_amount, remaining_amount, order_status
+       FROM orders WHERE order_id = ? LIMIT 1`,
+      [orderId],
+    );
+
+    if (!rows.length) {
+      return res.status(404).json({ message: "Không tìm thấy đơn hàng!" });
+    }
+
+    const order = rows[0];
+    if (order.order_status === "cancelled") {
+      return res
+        .status(400)
+        .json({ message: "Không thể thu tiền cho đơn hàng đã hủy!" });
+    }
+
+    const total = Math.max(0, Number(order.total_amount) || 0);
+    const currentPaid = Math.max(0, Number(order.paid_amount) || 0);
+    const newPaid = Math.min(total, currentPaid + payAmount);
+    const newRemaining = Math.max(0, total - newPaid);
+    const nextOrderStatus =
+      newRemaining === 0 && total > 0 ? "paid" : "deposit_paid";
+    const paymentType = newRemaining === 0 ? "full" : "deposit";
+    const paymentCode = `PAY-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+
+    await beginTx();
+
+    await q(
+      `UPDATE orders
+       SET paid_amount = ?,
+           remaining_amount = ?,
+           order_status = CASE
+             WHEN order_status = 'completed' THEN 'completed'
+             ELSE ?
+           END
+       WHERE order_id = ?`,
+      [newPaid, newRemaining, nextOrderStatus, orderId],
+    );
+
+    await q(
+      `INSERT INTO payments (
+        order_id, payment_code, payment_type, payment_method,
+        amount, payment_status, paid_at
+      ) VALUES (?, ?, ?, ?, ?, 'success', NOW())`,
+      [orderId, paymentCode, paymentType, payment_method, payAmount],
+    );
+
+    await commitTx();
+
+    return res.json({
+      message:
+        newRemaining === 0
+          ? "Đã thu đủ tiền đơn hàng!"
+          : "Đã ghi nhận tiền đặt cọc!",
+      order_id: Number(orderId),
+      paid_amount: newPaid,
+      remaining_amount: newRemaining,
+      order_status: nextOrderStatus,
+      payment_code: paymentCode,
+    });
+  } catch (err) {
+    await rollbackTx();
+    console.error("Lỗi ghi nhận thanh toán/đặt cọc:", err);
+    return res.status(500).json({
+      message: "Lỗi máy chủ khi ghi nhận thanh toán!",
+      error: err.message,
+    });
+  }
+});
+
 app.get("/api/orders", async (req, res) => {
   try {
     const { status, type } = req.query;
-    let sql = "SELECT * FROM orders WHERE 1=1";
+    let sql = `
+      SELECT
+        o.*,
+        (SELECT GROUP_CONCAT(
+            DISTINCT CASE
+              WHEN v.vehicle_type = 'motorcycle' THEN 'Xe máy'
+              WHEN v.vehicle_type = 'car' THEN 'Ô tô'
+              WHEN oi.part_id IS NOT NULL THEN 'Phụ tùng'
+              WHEN o.order_type = 'vehicle' THEN 'Xe'
+              ELSE 'Phụ tùng'
+            END
+            SEPARATOR ', '
+          )
+         FROM order_items oi
+         LEFT JOIN vehicle_variants vv ON oi.variant_id = vv.variant_id
+         LEFT JOIN vehicles v ON vv.vehicle_id = v.vehicle_id
+         WHERE oi.order_id = o.order_id
+        ) AS vehicle_types,
+        (SELECT GROUP_CONCAT(
+            DISTINCT COALESCE(v.vehicle_name, oi.item_name_snapshot)
+            SEPARATOR ', '
+          )
+         FROM order_items oi
+         LEFT JOIN vehicle_variants vv ON oi.variant_id = vv.variant_id
+         LEFT JOIN vehicles v ON vv.vehicle_id = v.vehicle_id
+         WHERE oi.order_id = o.order_id
+        ) AS vehicle_names
+      FROM orders o
+      WHERE 1=1`;
     const params = [];
     if (status) {
-      sql += " AND order_status = ?";
+      sql += " AND o.order_status = ?";
       params.push(status);
     }
     if (type) {
-      sql += " AND order_type = ?";
+      sql += " AND o.order_type = ?";
       params.push(type);
     }
-    sql += " ORDER BY created_at DESC LIMIT 200";
+    sql += " ORDER BY o.created_at DESC LIMIT 200";
     const results = await q(sql, params);
     res.json(results);
   } catch (err) {
@@ -1557,6 +1715,15 @@ app.use((req, res, next) => {
   res.sendFile(path.join(publicPath, "index.html"));
 });
 
+// ✅ CHÈN THÊM ĐOẠN NÀY NGAY TRƯỚC // START:
+process.on("uncaughtException", (err) => {
+  if (err.code === "ECONNRESET" || err.code === "PROTOCOL_CONNECTION_LOST") {
+    console.warn("Mất kết nối tạm thời tới MySQL:", err.code);
+    return;
+  }
+  console.error("Lỗi nghiêm trọng:", err);
+  process.exit(1);
+});
 // =========================================================
 // START
 // =========================================================

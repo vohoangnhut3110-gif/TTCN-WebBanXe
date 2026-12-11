@@ -93,14 +93,16 @@ const statusClass = (value) =>
 const getOrderMoney = (order) => {
   const total = Math.max(0, Number(order.total_amount) || 0);
   const paid = Math.max(0, Number(order.paid_amount) || 0);
-  const remaining =
+  const rawRemaining =
     order.remaining_amount !== undefined && order.remaining_amount !== null
       ? Math.max(0, Number(order.remaining_amount) || 0)
       : Math.max(0, total - paid);
+  const remaining =
+    paid === 0 && rawRemaining === 0 && total > 0 ? total : rawRemaining;
 
   let payStatus = order.payment_status;
   if (!payStatus) {
-    if (total > 0 && paid >= total) payStatus = "paid";
+    if (total > 0 && remaining === 0) payStatus = "paid";
     else if (paid > 0) payStatus = "deposited";
     else payStatus = "unpaid";
   }
@@ -368,7 +370,7 @@ export default function Staff({ user }) {
   const scopedOrders = useMemo(
     () =>
       data.orders.filter((r) =>
-        `${r.order_code} ${r.customer_name} ${r.customer_phone} ${r.note || ""}`
+        `${r.order_code} ${r.customer_name} ${r.customer_phone} ${r.vehicle_types || ""} ${r.vehicle_names || ""} ${r.customer_note || ""}`
           .toLowerCase()
           .includes(query.toLowerCase()),
       ),
@@ -682,6 +684,19 @@ export default function Staff({ user }) {
       key: "order_type",
       label: "Loại đơn",
       render: (r) => orderTypeText(r.order_type),
+    },
+    {
+      key: "vehicle_types",
+      label: "Loại xe",
+      render: (r) =>
+        r.vehicle_types || (r.order_type === "vehicle" ? "Xe" : "Phụ tùng"),
+    },
+    {
+      key: "vehicle_names",
+      label: "Tên xe",
+      render: (r) => (
+        <strong>{r.vehicle_names || r.customer_note || "—"}</strong>
+      ),
     },
     {
       key: "total_amount",
