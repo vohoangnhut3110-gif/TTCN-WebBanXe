@@ -1463,7 +1463,7 @@ function ProductDetailModal({ product, onClose, onAddToCart, onBookService }) {
               onClick={() => onAddToCart(product)}
             >
               <ShoppingBag size={17} />
-              {isCar ? "Thêm vào danh sách quan tâm" : "Thêm vào giỏ hàng"}
+              {isCar ? "Thêm vào giỏ hàng" : "Thêm vào giỏ hàng"}
             </button>
             <button
               type="button"
