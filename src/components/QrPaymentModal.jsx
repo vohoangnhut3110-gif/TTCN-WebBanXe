@@ -91,9 +91,7 @@ export default function QrPaymentModal({
               paidMapRef.current[ord.order_id] = data;
               hasNewPaid = true;
             }
-          } catch {
-            
-          }
+          } catch {}
         }),
       );
 

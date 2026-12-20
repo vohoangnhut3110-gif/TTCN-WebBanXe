@@ -625,7 +625,7 @@ export default function App() {
         },
         ...a,
       ]);
-    setNotice(`${item.name} đã được thêm vào danh sách quan tâm`);
+    setNotice(`${item.name} đã được thêm vào giỏ hàng`);
     setTimeout(() => setNotice(""), 2600);
   };
 
@@ -1195,7 +1195,7 @@ function CarSection({ cars: items, cart = [], navigate, addToCart, onSelect }) {
                     addToCart(car);
                   }}
                   aria-label={`Lưu ${car.name} vào danh sách quan tâm`}
-                  title="Thêm vào danh sách quan tâm"
+                  title="Thêm vào giỏ hàng"
                 >
                   <Bookmark size={17} fill={inCart ? "currentColor" : "none"} />
                 </button>
@@ -2049,7 +2049,7 @@ function CartPage({
             ? "vehicle"
             : "spare_part",
           payment_method: paymentMethod,
-          is_draft: paymentMethod === "bank_transfer", // báo backend lưu trạng thái chờ thanh toán
+          is_draft: paymentMethod === "bank_transfer",
           items: orderItems,
           subtotal: selectedTotal,
           total_amount: selectedTotal,
@@ -2092,9 +2092,7 @@ function CartPage({
   const handleCloseQr = () => {
     setQrOrders([]);
     setPendingCheckoutIds([]);
-    setNotice(
-      "Đã đóng mã QR. Chưa ghi nhận đơn hàng — sản phẩm vẫn giữ trong giỏ.",
-    );
+    setNotice("Đóng mã QR. Chưa ghi nhận thanh toán đơn hàng .");
     setTimeout(() => setNotice(""), 3500);
   };
 
