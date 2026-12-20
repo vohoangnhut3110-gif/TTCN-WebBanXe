@@ -1393,6 +1393,7 @@ app.put("/api/orders/:id/payment", async (req, res) => {
     const newRemaining = Math.max(0, total - newPaid);
     const nextOrderStatus =
       newRemaining === 0 && total > 0 ? "paid" : "deposit_paid";
+    const nextPaymentStatus = newRemaining === 0 ? "paid" : "deposited";
     const paymentType = newRemaining === 0 ? "full" : "deposit";
     const paymentCode = `PAY-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
 
@@ -1405,9 +1406,10 @@ app.put("/api/orders/:id/payment", async (req, res) => {
            order_status = CASE
              WHEN order_status = 'completed' THEN 'completed'
              ELSE ?
-           END
+           END,
+           payment_status = ?
        WHERE order_id = ?`,
-      [newPaid, newRemaining, nextOrderStatus, orderId],
+      [newPaid, newRemaining, nextOrderStatus, nextPaymentStatus, orderId],
     );
 
     await q(
@@ -1538,6 +1540,7 @@ app.post("/api/webhooks/payment", async (req, res) => {
     const newRemaining = Math.max(0, total - newPaid);
     const nextOrderStatus =
       newRemaining === 0 && total > 0 ? "paid" : "deposit_paid";
+    const nextPaymentStatus = newRemaining === 0 ? "paid" : "deposited";
     const paymentType = newRemaining === 0 ? "full" : "deposit";
     const paymentCode = `QR-${dedupKey || Date.now()}-${Math.floor(Math.random() * 1000)}`;
 
@@ -1547,9 +1550,10 @@ app.post("/api/webhooks/payment", async (req, res) => {
       `UPDATE orders
        SET paid_amount = ?,
            remaining_amount = ?,
-           order_status = ?
+           order_status = ?,
+           payment_status = ?
        WHERE order_id = ?`,
-      [newPaid, newRemaining, nextOrderStatus, order.order_id],
+      [newPaid, newRemaining, nextOrderStatus, nextPaymentStatus, order.order_id],
     );
 
     await q(
