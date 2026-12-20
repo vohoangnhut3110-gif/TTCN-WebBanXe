@@ -17,7 +17,6 @@ const PORT = process.env.PORT || 5000;
 app.use(cors());
 app.use(express.json());
 
-// Thư mục lưu trữ hình ảnh tải lên
 const uploadDir = path.join(__dirname, "uploads");
 if (!fs.existsSync(uploadDir)) {
   fs.mkdirSync(uploadDir, { recursive: true });
@@ -35,7 +34,7 @@ const storage = multer.diskStorage({
 
 const upload = multer({
   storage,
-  limits: { fileSize: 10 * 1024 * 1024 }, // Tối đa 10MB
+  limits: { fileSize: 10 * 1024 * 1024 },
   fileFilter: (req, file, cb) => {
     if (file.mimetype && file.mimetype.startsWith("image/")) {
       cb(null, true);
@@ -45,9 +44,6 @@ const upload = multer({
   },
 });
 
-// Kết nối MariaDB / MySQL
-
-// ✅ THAY BẰNG ĐOẠN NÀY:
 const db = mysql.createPool({
   host: process.env.DB_HOST,
   port: Number(process.env.DB_PORT || 3306),
@@ -83,7 +79,6 @@ db.getConnection((err, conn) => {
   conn.release();
 });
 
-// Helper: query promise
 const q = (sql, params = []) =>
   new Promise((resolve, reject) => {
     const runner = txStorage.getStore() || db;
@@ -131,16 +126,10 @@ const rollbackTx = () =>
     });
   });
 
-// =========================================================
-// HEALTH
-// =========================================================
 app.get("/api/health", (req, res) => {
   res.json({ message: "Neural Auto API đang hoạt động!", version: "1.2" });
 });
 
-// =========================================================
-// AUTH
-// =========================================================
 app.post("/api/auth/register", async (req, res) => {
   try {
     const { name, email, password, phone } = req.body;
@@ -287,9 +276,6 @@ app.post("/api/auth/login", async (req, res) => {
   }
 });
 
-// =========================================================
-// VEHICLES / CARS
-// =========================================================
 const VEHICLE_SELECT = `
   SELECT v.vehicle_id, v.brand_id, v.vehicle_type, v.vehicle_name, v.slug,
          v.model_year, v.short_description, v.description, v.engine_capacity_cc,
@@ -392,7 +378,6 @@ const resolveBrandId = async (brandId) => {
   return created.insertId;
 };
 
-// Thêm xe mới (hỗ trợ upload file ảnh trực tiếp qua field 'image')
 app.post("/api/cars", upload.single("image"), async (req, res) => {
   try {
     const {
@@ -489,7 +474,6 @@ app.post("/api/cars", upload.single("image"), async (req, res) => {
   }
 });
 
-// Cập nhật xe (hỗ trợ upload file ảnh mới qua field 'image')
 app.put("/api/cars/:id", upload.single("image"), async (req, res) => {
   try {
     const vehicleId = req.params.id;
@@ -642,9 +626,6 @@ app.delete("/api/cars/:id", async (req, res) => {
   }
 });
 
-// =========================================================
-// SPARE PARTS
-// =========================================================
 app.get("/api/parts", async (req, res) => {
   try {
     const { q: search, low_stock } = req.query;
@@ -828,10 +809,6 @@ app.delete("/api/parts/:id", async (req, res) => {
   }
 });
 
-// =========================================================
-// ADMIN / STAFF
-// =========================================================
-
 app.get("/api/admin/customers", async (req, res) => {
   try {
     const results = await q(
@@ -863,7 +840,6 @@ app.get("/api/admin/staff", async (req, res) => {
   }
 });
 
-// Tạo tài khoản nhân viên mới
 app.post("/api/admin/staff", async (req, res) => {
   try {
     const { full_name, email, phone, password, role_code } = req.body;
@@ -934,7 +910,6 @@ app.post("/api/admin/staff", async (req, res) => {
   }
 });
 
-// Đặt lại mật khẩu cho nhân viên hoặc khách hàng
 app.patch("/api/admin/users/:id/password", async (req, res) => {
   try {
     const userId = req.params.id;
@@ -981,9 +956,6 @@ app.get("/api/roles", async (req, res) => {
   }
 });
 
-// =========================================================
-// ORDERS / PAYMENTS / REVENUE
-// =========================================================
 const CATEGORY_META = {
   motorcycle: { label: "Xe máy", prefix: "Tên xe máy", dbOrderType: "vehicle" },
   car: { label: "Xe ô tô", prefix: "Tên ô tô", dbOrderType: "vehicle" },
@@ -1037,7 +1009,13 @@ app.post("/api/orders", async (req, res) => {
       ? payment_method
       : "bank_transfer";
 
-    // Phân loại từng sản phẩm thành: motorcycle (Xe máy), car (Xe ô tô), spare_part (Phụ tùng)
+    // Đơn quét QR chỉ là "nháp chờ thanh toán": chưa phải đơn hàng thật nên
+    // không được tính là pending (trạng thái dành cho đơn hẹn trả tiền mặt tại
+    // showroom). Chỉ khi khách chuyển khoản thành công, trạng thái mới được
+    // nâng lên deposit_paid/paid (xem /api/orders/:id/payment và webhook QR).
+    const initialOrderStatus =
+      validPaymentMethod === "bank_transfer" ? "awaiting_payment" : "pending";
+
     const enrichedItems = [];
     for (const item of items) {
       const qty = Math.max(1, Number(item.quantity) || 1);
@@ -1096,7 +1074,6 @@ app.post("/api/orders", async (req, res) => {
       });
     }
 
-    // Tách thành từng nhóm đơn hàng riêng: Xe máy, Xe ô tô, Phụ tùng
     const groupOrder = ["motorcycle", "car", "spare_part"];
     const groups = groupOrder
       .map((cat) => ({
@@ -1172,11 +1149,12 @@ app.post("/api/orders", async (req, res) => {
           paid_amount,
           remaining_amount,
           customer_note
-        ) VALUES (?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`,
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`,
         [
           orderCode,
           customer_id,
           group.meta.dbOrderType,
+          initialOrderStatus,
           customer_name.trim(),
           customer_phone.trim(),
           customer_email || null,
@@ -1219,21 +1197,11 @@ app.post("/api/orders", async (req, res) => {
         }
       }
 
-      const paymentResult = await q(
-        `INSERT INTO payments (
-          order_id, payment_code, payment_type, payment_method,
-          amount, payment_status, paid_at
-        ) VALUES (?, ?, 'full', ?, ?, 'success', NOW())`,
-        [orderId, paymentCode, validPaymentMethod, groupTotal],
-      );
-
       createdOrders.push({
         order_id: orderId,
         order_code: orderCode,
         category: group.category,
         category_label: group.meta.label,
-        payment_id: paymentResult.insertId,
-        payment_code: paymentCode,
         total_amount: groupTotal,
       });
     }
@@ -1245,8 +1213,6 @@ app.post("/api/orders", async (req, res) => {
       message: "Đặt hàng thành công!",
       order_id: firstOrder.order_id,
       order_code: firstOrder.order_code,
-      payment_id: firstOrder.payment_id,
-      payment_code: firstOrder.payment_code,
       total_amount: allTotal,
       orders: createdOrders,
     });
@@ -1262,12 +1228,21 @@ app.post("/api/orders", async (req, res) => {
 
 app.get("/api/orders", async (req, res) => {
   try {
-    const { status, type } = req.query;
+    const { status, type, view } = req.query;
     let sql = `SELECT o.* FROM orders o WHERE 1=1`;
     const params = [];
     if (status) {
       sql += " AND o.order_status = ?";
       params.push(status);
+    } else if (view !== "all") {
+      // Mặc định trang admin CHỈ hiển thị đơn đã có giao dịch đặt cọc/thanh
+      // toán thành công qua QR (deposit_paid/paid/processing/completed).
+      // Đơn "awaiting_payment" (vừa mở QR, chưa chuyển khoản), "pending"
+      // (chưa ghi nhận tiền) và "cancelled"/"refunded" sẽ không xuất hiện ở
+      // đây nữa — không cần ai phải bấm hủy để "dọn" chúng khỏi danh sách.
+      // Nếu cần xem toàn bộ đơn (vd quản lý đơn hẹn trả tiền mặt tại
+      // showroom), gọi GET /api/orders?view=all.
+      sql += " AND o.order_status IN ('deposit_paid', 'paid', 'processing', 'completed')";
     }
     if (type) {
       sql += " AND o.order_type = ?";
@@ -1463,53 +1438,139 @@ app.put("/api/orders/:id/payment", async (req, res) => {
     });
   }
 });
-
-app.get("/api/orders", async (req, res) => {
+// Kiểm tra đơn hàng đã nhận tiền cọc chưa (Frontend gọi mỗi 3 giây)
+app.get("/api/orders/:id/payment-status", async (req, res) => {
   try {
-    const { status, type } = req.query;
-    let sql = `
-      SELECT
-        o.*,
-        (SELECT GROUP_CONCAT(
-            DISTINCT CASE
-              WHEN v.vehicle_type = 'motorcycle' THEN 'Xe máy'
-              WHEN v.vehicle_type = 'car' THEN 'Ô tô'
-              WHEN oi.part_id IS NOT NULL THEN 'Phụ tùng'
-              WHEN o.order_type = 'vehicle' THEN 'Xe'
-              ELSE 'Phụ tùng'
-            END
-            SEPARATOR ', '
-          )
-         FROM order_items oi
-         LEFT JOIN vehicle_variants vv ON oi.variant_id = vv.variant_id
-         LEFT JOIN vehicles v ON vv.vehicle_id = v.vehicle_id
-         WHERE oi.order_id = o.order_id
-        ) AS vehicle_types,
-        (SELECT GROUP_CONCAT(
-            DISTINCT COALESCE(v.vehicle_name, oi.item_name_snapshot)
-            SEPARATOR ', '
-          )
-         FROM order_items oi
-         LEFT JOIN vehicle_variants vv ON oi.variant_id = vv.variant_id
-         LEFT JOIN vehicles v ON vv.vehicle_id = v.vehicle_id
-         WHERE oi.order_id = o.order_id
-        ) AS vehicle_names
-      FROM orders o
-      WHERE 1=1`;
-    const params = [];
-    if (status) {
-      sql += " AND o.order_status = ?";
-      params.push(status);
+    res.set("Cache-Control", "no-store");
+    const rows = await q(
+      `SELECT order_id, order_code, total_amount, paid_amount, remaining_amount, order_status
+       FROM orders WHERE order_id = ? LIMIT 1`,
+      [req.params.id],
+    );
+    if (!rows.length) {
+      return res.status(404).json({ message: "Không tìm thấy đơn hàng!" });
     }
-    if (type) {
-      sql += " AND o.order_type = ?";
-      params.push(type);
-    }
-    sql += " ORDER BY o.created_at DESC LIMIT 200";
-    const results = await q(sql, params);
-    res.json(results);
+    res.json(rows[0]);
   } catch (err) {
     res.status(500).json({ error: err.message });
+  }
+});
+
+// Webhook tự động gạch nợ khi khách chuyển khoản QR (tương thích SePay / Casso)
+app.post("/api/webhooks/payment", async (req, res) => {
+  try {
+    const expectedSecret = process.env.WEBHOOK_SECRET;
+    if (expectedSecret) {
+      const authHeader =
+        req.headers["authorization"] || req.headers["x-api-key"] || "";
+      if (!authHeader.includes(expectedSecret)) {
+        return res.status(401).json({ message: "Sai Webhook Secret!" });
+      }
+    }
+
+    const tx = Array.isArray(req.body?.data) ? req.body.data[0] : req.body;
+    if (!tx) {
+      return res.status(400).json({ message: "Payload không hợp lệ" });
+    }
+
+    if (tx.transferType && tx.transferType !== "in") {
+      return res.json({ success: true, ignored: "Bỏ qua giao dịch tiền ra" });
+    }
+
+    const rawContent = tx.content || tx.description || "";
+    const amount = Number(tx.transferAmount ?? tx.amount) || 0;
+    const refCode = String(tx.referenceCode || tx.tid || "").trim();
+    // SePay khuyến nghị chống trùng dựa trên "id" (ID giao dịch duy nhất do
+    // SePay cấp) thay vì chỉ referenceCode, vì referenceCode đôi khi rỗng.
+    const sepayTxId = tx.id != null ? String(tx.id).trim() : "";
+    const dedupKey = sepayTxId || refCode;
+
+    if (amount <= 0 || !rawContent) {
+      return res.json({
+        success: true,
+        ignored: "Thiếu nội dung hoặc số tiền",
+      });
+    }
+
+    // Chống trùng giao dịch nếu Webhook gửi lại nhiều lần (SePay tự động
+    // retry khi không nhận được { success: true } với mã 2xx)
+    if (dedupKey) {
+      const dup = await q(
+        "SELECT payment_id FROM payments WHERE payment_code LIKE ? LIMIT 1",
+        [`QR-${dedupKey}-%`],
+      );
+      if (dup.length) {
+        return res.json({
+          success: true,
+          ignored: "Giao dịch đã được ghi nhận",
+        });
+      }
+    }
+
+    // Bỏ dấu '-' và ký tự đặc biệt để khớp với mọi ứng dụng ngân hàng
+    const normalizedContent = String(rawContent)
+      .toUpperCase()
+      .replace(/[^A-Z0-9]/g, "");
+
+    const matchedOrders = await q(
+      `SELECT order_id, order_code, total_amount, paid_amount, remaining_amount, order_status
+       FROM orders
+       WHERE order_status NOT IN ('cancelled', 'refunded', 'completed')
+         AND ? LIKE CONCAT('%', REPLACE(UPPER(order_code), '-', ''), '%')
+       ORDER BY created_at DESC LIMIT 1`,
+      [normalizedContent],
+    );
+
+    if (!matchedOrders.length) {
+      return res.json({
+        success: true,
+        ignored: "Không tìm thấy mã đơn khớp nội dung",
+        content: rawContent,
+      });
+    }
+
+    const order = matchedOrders[0];
+    const total = Math.max(0, Number(order.total_amount) || 0);
+    const currentPaid = Math.max(0, Number(order.paid_amount) || 0);
+    const newPaid = Math.min(total, currentPaid + amount);
+    const newRemaining = Math.max(0, total - newPaid);
+    const nextOrderStatus =
+      newRemaining === 0 && total > 0 ? "paid" : "deposit_paid";
+    const paymentType = newRemaining === 0 ? "full" : "deposit";
+    const paymentCode = `QR-${dedupKey || Date.now()}-${Math.floor(Math.random() * 1000)}`;
+
+    await beginTx();
+
+    await q(
+      `UPDATE orders
+       SET paid_amount = ?,
+           remaining_amount = ?,
+           order_status = ?
+       WHERE order_id = ?`,
+      [newPaid, newRemaining, nextOrderStatus, order.order_id],
+    );
+
+    await q(
+      `INSERT INTO payments (
+        order_id, payment_code, payment_type, payment_method,
+        amount, payment_status, paid_at
+      ) VALUES (?, ?, ?, 'bank_transfer', ?, 'success', NOW())`,
+      [order.order_id, paymentCode, paymentType, amount],
+    );
+
+    await commitTx();
+
+    return res.json({
+      success: true,
+      order_code: order.order_code,
+      paid_amount: newPaid,
+      remaining_amount: newRemaining,
+      order_status: nextOrderStatus,
+    });
+  } catch (err) {
+    await rollbackTx();
+    console.error("Lỗi Webhook thanh toán QR:", err);
+    return res.status(500).json({ message: err.message });
   }
 });
 
@@ -1518,45 +1579,53 @@ app.patch("/api/orders/:id/status", async (req, res) => {
     const { order_status } = req.body;
     const allowed = [
       "pending",
-      "confirmed",
       "deposit_paid",
       "paid",
       "processing",
-      "ready_for_delivery",
       "completed",
       "cancelled",
       "refunded",
     ];
     if (!allowed.includes(order_status)) {
-      return res.status(400).json({ message: "Trạng thái đơn không hợp lệ!" });
+      return res
+        .status(400)
+        .json({ message: "Trạng thái đơn hàng không hợp lệ!" });
     }
+
+    const prevRows = await q(
+      "SELECT order_status FROM orders WHERE order_id = ? LIMIT 1",
+      [req.params.id],
+    );
+    if (!prevRows.length) {
+      return res.status(404).json({ message: "Không tìm thấy đơn hàng!" });
+    }
+    const prevStatus = prevRows[0].order_status;
 
     await q("UPDATE orders SET order_status = ? WHERE order_id = ?", [
       order_status,
       req.params.id,
     ]);
 
-    if (["paid", "completed"].includes(order_status)) {
-      await q(
-        `UPDATE payments
-         SET payment_status = 'success', paid_at = COALESCE(paid_at, NOW())
-         WHERE order_id = ?`,
+    if (
+      order_status === "cancelled" &&
+      prevStatus &&
+      prevStatus !== "cancelled"
+    ) {
+      const partItems = await q(
+        "SELECT part_id, quantity FROM order_items WHERE order_id = ? AND part_id IS NOT NULL",
         [req.params.id],
       );
-    } else if (order_status === "refunded") {
-      await q(
-        "UPDATE payments SET payment_status = 'refunded' WHERE order_id = ?",
-        [req.params.id],
-      );
-    } else if (order_status === "cancelled") {
-      await q(
-        "UPDATE payments SET payment_status = 'failed' WHERE order_id = ?",
-        [req.params.id],
-      );
+      for (const it of partItems) {
+        await q(
+          "UPDATE spare_parts SET stock_quantity = stock_quantity + ? WHERE part_id = ?",
+          [Number(it.quantity) || 0, it.part_id],
+        );
+      }
     }
 
-    res.json({ message: "Cập nhật trạng thái đơn hàng thành công!" });
+    res.json({ message: "Cập nhật trạng thái đơn hàng thành công" });
   } catch (err) {
+    console.error("Lỗi cập nhật trạng thái đơn hàng:", err);
     res.status(500).json({ error: err.message });
   }
 });
@@ -1601,7 +1670,6 @@ app.patch("/api/payments/:id/status", async (req, res) => {
   }
 });
 
-// API báo cáo tổng hợp doanh thu từ MySQL
 app.get("/api/revenue", async (req, res) => {
   try {
     const [summaryRows, byTypeRows, byMonthRows, transactions] =
@@ -1609,11 +1677,12 @@ app.get("/api/revenue", async (req, res) => {
         q(`
           SELECT
             COUNT(DISTINCT o.order_id) AS total_orders,
-            COALESCE(SUM(CASE WHEN o.order_status NOT IN ('cancelled', 'refunded') THEN o.total_amount ELSE 0 END), 0) AS total_revenue,
+            COALESCE(SUM(CASE WHEN o.order_status NOT IN ('awaiting_payment', 'cancelled', 'refunded') THEN o.total_amount ELSE 0 END), 0) AS total_revenue,
             COALESCE(SUM(CASE WHEN p.payment_status = 'success' THEN p.amount ELSE 0 END), 0) AS confirmed_revenue,
             COALESCE(SUM(CASE WHEN p.payment_status = 'pending' THEN p.amount ELSE 0 END), 0) AS pending_revenue
           FROM orders o
           LEFT JOIN payments p ON o.order_id = p.order_id
+          WHERE o.order_status != 'awaiting_payment'
         `),
         q(`
           SELECT
@@ -1621,7 +1690,7 @@ app.get("/api/revenue", async (req, res) => {
             COUNT(o.order_id) AS order_count,
             COALESCE(SUM(o.total_amount), 0) AS revenue
           FROM orders o
-          WHERE o.order_status NOT IN ('cancelled', 'refunded')
+          WHERE o.order_status NOT IN ('awaiting_payment', 'cancelled', 'refunded')
           GROUP BY o.order_type
         `),
         q(`
@@ -1630,7 +1699,7 @@ app.get("/api/revenue", async (req, res) => {
             COUNT(o.order_id) AS order_count,
             COALESCE(SUM(o.total_amount), 0) AS revenue
           FROM orders o
-          WHERE o.order_status NOT IN ('cancelled', 'refunded')
+          WHERE o.order_status NOT IN ('awaiting_payment', 'cancelled', 'refunded')
           GROUP BY DATE_FORMAT(o.created_at, '%Y-%m')
           ORDER BY month DESC
           LIMIT 12
@@ -1653,6 +1722,7 @@ app.get("/api/revenue", async (req, res) => {
             p.paid_at
           FROM orders o
           LEFT JOIN payments p ON o.order_id = p.order_id
+          WHERE o.order_status != 'awaiting_payment'
           ORDER BY o.created_at DESC
           LIMIT 100
         `),
@@ -1675,9 +1745,6 @@ app.get("/api/revenue", async (req, res) => {
   }
 });
 
-// =========================================================
-// TẠO LỊCH HẸN TỪ KHÁCH HÀNG
-// =========================================================
 app.post("/api/appointments", async (req, res) => {
   try {
     const { customer_id, customer_phone, car, service, date, note } = req.body;
@@ -1779,9 +1846,6 @@ app.post("/api/appointments", async (req, res) => {
   }
 });
 
-// =========================================================
-// APPOINTMENTS (kỹ thuật / sales)
-// =========================================================
 app.get("/api/appointments", async (req, res) => {
   try {
     const { status, employee_id, type } = req.query;
@@ -1829,9 +1893,6 @@ app.patch("/api/appointments/:id/status", async (req, res) => {
   }
 });
 
-// =========================================================
-// CONSULTATION / LEADS
-// =========================================================
 app.get("/api/consultations", async (req, res) => {
   try {
     const { status } = req.query;
@@ -1909,7 +1970,6 @@ app.patch("/api/consultations/:id", async (req, res) => {
   }
 });
 
-// Bắt lỗi upload Multer
 app.use((err, req, res, next) => {
   if (err instanceof multer.MulterError || err) {
     return res
@@ -1919,9 +1979,6 @@ app.use((err, req, res, next) => {
   next();
 });
 
-// =========================================================
-// FRONTEND (REACT / VITE BUILD)
-// =========================================================
 const publicPath = path.join(__dirname, "public");
 app.use(express.static(publicPath));
 
@@ -1932,7 +1989,6 @@ app.use((req, res, next) => {
   res.sendFile(path.join(publicPath, "index.html"));
 });
 
-// ✅ CHÈN THÊM ĐOẠN NÀY NGAY TRƯỚC // START:
 process.on("uncaughtException", (err) => {
   if (err.code === "ECONNRESET" || err.code === "PROTOCOL_CONNECTION_LOST") {
     console.warn("Mất kết nối tạm thời tới MySQL:", err.code);
@@ -1941,9 +1997,51 @@ process.on("uncaughtException", (err) => {
   console.error("Lỗi nghiêm trọng:", err);
   process.exit(1);
 });
-// =========================================================
-// START
-// =========================================================
+
+// Dọn dẹp các đơn "awaiting_payment" (khách mở mã QR nhưng bỏ dở, không quét/
+// chuyển khoản) sau một thời gian chờ. Khác với trước đây (phải vào admin bấm
+// "Hủy đơn" rồi đơn vẫn nằm lại với trạng thái "Đã hủy"), các đơn nháp này sẽ
+// được xoá thẳng khỏi DB — không để lại dữ liệu "đã hủy" nào trong trang admin.
+const AWAITING_PAYMENT_TTL_MINUTES = 30;
+
+async function cleanupStaleAwaitingPaymentOrders() {
+  try {
+    const staleOrders = await q(
+      `SELECT order_id FROM orders
+       WHERE order_status = 'awaiting_payment'
+         AND created_at < (NOW() - INTERVAL ? MINUTE)`,
+      [AWAITING_PAYMENT_TTL_MINUTES],
+    );
+    if (!staleOrders.length) return;
+
+    const staleIds = staleOrders.map((o) => o.order_id);
+
+    const partItems = await q(
+      `SELECT part_id, quantity FROM order_items
+       WHERE order_id IN (?) AND part_id IS NOT NULL`,
+      [staleIds],
+    );
+    for (const it of partItems) {
+      await q(
+        "UPDATE spare_parts SET stock_quantity = stock_quantity + ? WHERE part_id = ?",
+        [Number(it.quantity) || 0, it.part_id],
+      );
+    }
+
+    await q("DELETE FROM order_items WHERE order_id IN (?)", [staleIds]);
+    await q("DELETE FROM orders WHERE order_id IN (?)", [staleIds]);
+
+    console.log(
+      `Đã dọn ${staleIds.length} đơn nháp QR quá hạn (awaiting_payment).`,
+    );
+  } catch (err) {
+    console.error("Lỗi dọn đơn nháp QR quá hạn:", err.message);
+  }
+}
+
+setInterval(cleanupStaleAwaitingPaymentOrders, 5 * 60 * 1000);
+cleanupStaleAwaitingPaymentOrders();
+
 app.listen(PORT, () => {
   console.log(`Server Backend đang chạy tại http://localhost:${PORT}`);
 });

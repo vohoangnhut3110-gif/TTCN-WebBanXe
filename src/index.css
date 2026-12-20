@@ -1615,7 +1615,7 @@ img {
   }
 }
 
-/* Tablet dọc: thu gọn nút tài khoản để thanh menu không bị chật khi chữ lớn hơn */
+
 @media (min-width: 768px) and (max-width: 900px) {
   .nav-user > span:not(.user-circle),
   .nav-user > svg {
@@ -1635,7 +1635,7 @@ img {
   }
 }
 
-/* ===== Rosso Corsa accents (~10%) + Cart + Auth dropdown ===== */
+
 .brand-mark i {
   background: #171717;
 }
@@ -1700,7 +1700,7 @@ img {
   font-weight: 500;
 }
 
-/* User dropdown + logout */
+
 .nav-user-wrap {
   position: relative;
 }
@@ -1782,7 +1782,7 @@ img {
   transition: transform 0.2s;
 }
 
-/* Cart page */
+
 .cart-page .page-heading {
   padding-bottom: 10px;
 }
@@ -1975,9 +1975,6 @@ img {
   }
 }
 
-/* ==========================================================================
-   DARK LUXURY & BENTO GRID REDESIGN (PRODUCT CARD & QUICK VIEW MODAL)
-   ========================================================================== */
 
 .product-card.dl-card {
   min-width: 0;
@@ -2178,7 +2175,7 @@ img {
   transform: translateY(-1px);
 }
 
-/* QUICK VIEW MODAL — TỈ LỆ 7:5 */
+
 .product-detail-modal.dl-modal {
   position: relative;
   aspect-ratio: 7 / 5;

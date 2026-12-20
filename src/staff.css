@@ -375,7 +375,7 @@ span.pill {
   }
 }
 
-/* Technician schedule */
+
 .tech-schedule .panel-head {
   display: flex;
   align-items: baseline;
@@ -497,7 +497,7 @@ span.pill {
   box-shadow: inset 0 -2px 0 #d40000;
 }
 
-/* Role badge & new states */
+
 .role-badge {
   display: inline-block;
   margin-top: 8px;
@@ -546,7 +546,7 @@ span.pill {
   color: #8a6420 !important;
 }
 
-/* Modal */
+
 .modal-bg {
   position: fixed;
   inset: 0;

@@ -1,5 +1,6 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { AnimatePresence, motion } from "motion/react";
+import QrPaymentModal from "./components/QrPaymentModal";
 import {
   Menu as MenuIcon,
   X,
@@ -1891,7 +1892,6 @@ function AuthModal({ mode, setMode, onClose, onSubmit }) {
 
 function CartPage({
   cart,
-  cartTotal,
   updateQty,
   removeFromCart,
   clearCart,
@@ -1904,11 +1904,46 @@ function CartPage({
   const [phone, setPhone] = useState(user?.phone || "");
   const [paymentMethod, setPaymentMethod] = useState("bank_transfer");
   const [note, setNote] = useState("");
+  const [qrOrders, setQrOrders] = useState([]);
+  const [paymentSuccessInfo, setPaymentSuccessInfo] = useState(null);
   const [submitting, setSubmitting] = useState(false);
+
+  const [selectedIds, setSelectedIds] = useState(() => cart.map((x) => x.id));
+  const [pendingCheckoutIds, setPendingCheckoutIds] = useState([]);
+  const prevCartIdsRef = useRef(new Set(cart.map((x) => x.id)));
+
+  const draftRef = useRef({ key: "", orders: [], createdAt: 0 });
+  const DRAFT_TTL_MS = 15 * 60 * 1000;
+
+  const buildDraftKey = (items, phoneVal, noteVal, method) =>
+    JSON.stringify({
+      method,
+      phone: phoneVal.trim(),
+      note: noteVal.trim(),
+      items: items
+        .map((x) => ({
+          id: x.id,
+          qty: x.qty || 1,
+          price: parsePrice(x.price),
+        }))
+        .sort((a, b) => String(a.id).localeCompare(String(b.id))),
+    });
 
   useEffect(() => {
     if (user?.phone) setPhone(user.phone);
   }, [user]);
+
+  useEffect(() => {
+    const currentIds = new Set(cart.map((x) => x.id));
+    setSelectedIds((prev) => {
+      const kept = prev.filter((id) => currentIds.has(id));
+      const newlyAdded = cart
+        .filter((x) => !prevCartIdsRef.current.has(x.id))
+        .map((x) => x.id);
+      return [...new Set([...kept, ...newlyAdded])];
+    });
+    prevCartIdsRef.current = currentIds;
+  }, [cart]);
 
   const fmt = (n) => Number(n || 0).toLocaleString("vi-VN") + "₫";
   const parsePrice = (p) =>
@@ -1916,8 +1951,40 @@ function CartPage({
       ? p
       : Number(String(p || "0").replace(/[^\d]/g, "")) || 0;
 
+  const selectedCart = cart.filter((item) => selectedIds.includes(item.id));
+  const selectedQty = selectedCart.reduce((s, x) => s + (x.qty || 1), 0);
+  const selectedTotal = selectedCart.reduce(
+    (s, x) => s + parsePrice(x.price) * (x.qty || 1),
+    0,
+  );
+  const isAllSelected = cart.length > 0 && selectedIds.length === cart.length;
+
+  const toggleSelectItem = (id) => {
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
+    );
+  };
+
+  const toggleSelectAll = () => {
+    setSelectedIds(isAllSelected ? [] : cart.map((x) => x.id));
+  };
+
+  const removeSelected = () => {
+    if (!selectedIds.length) return;
+    persistCart(cart.filter((x) => !selectedIds.includes(x.id)));
+    setSelectedIds([]);
+    setNotice("Đã xoá các sản phẩm đã chọn khỏi giỏ hàng");
+    setTimeout(() => setNotice(""), 2400);
+  };
+
   const checkout = async () => {
     if (!cart.length || submitting) return;
+    if (!selectedCart.length) {
+      setNotice("Vui lòng tích chọn ít nhất 1 sản phẩm để đặt hàng!");
+      setTimeout(() => setNotice(""), 2600);
+      return;
+    }
+
     if (!user) {
       openAuth("login");
       setNotice("Vui lòng đăng nhập để đặt hàng");
@@ -1932,9 +1999,29 @@ function CartPage({
       return;
     }
 
+    // Nếu chọn QR và giỏ/SĐT/ghi chú không đổi thì mở lại đơn nháp cũ, không tạo thêm đơn mới
+    const currentKey = buildDraftKey(
+      selectedCart,
+      cleanPhone,
+      note,
+      paymentMethod,
+    );
+    if (
+      paymentMethod === "bank_transfer" &&
+      draftRef.current.orders.length > 0 &&
+      draftRef.current.key === currentKey &&
+      Date.now() - draftRef.current.createdAt < DRAFT_TTL_MS
+    ) {
+      setPendingCheckoutIds([...selectedIds]);
+      setQrOrders(draftRef.current.orders);
+      setNotice("Đang mở lại mã QR thanh toán");
+      setTimeout(() => setNotice(""), 2500);
+      return;
+    }
+
     setSubmitting(true);
     try {
-      const orderItems = cart.map((item) => ({
+      const orderItems = selectedCart.map((item) => ({
         variant_id:
           item.itemType === "vehicle" || item.spec
             ? item.variantId || null
@@ -1958,11 +2045,14 @@ function CartPage({
           customer_name: user.name,
           customer_phone: cleanPhone,
           customer_email: user.email || null,
-          order_type: cart.some((x) => x.spec) ? "vehicle" : "spare_part",
+          order_type: selectedCart.some((x) => x.spec)
+            ? "vehicle"
+            : "spare_part",
           payment_method: paymentMethod,
+          is_draft: paymentMethod === "bank_transfer", // báo backend lưu trạng thái chờ thanh toán
           items: orderItems,
-          subtotal: cartTotal,
-          total_amount: cartTotal,
+          subtotal: selectedTotal,
+          total_amount: selectedTotal,
           note: note.trim() || null,
         }),
       });
@@ -1972,9 +2062,23 @@ function CartPage({
         throw new Error(data.message || "Đặt hàng thất bại!");
       }
 
-      setNotice("Đặt hàng thành công");
-      persistCart([]);
-      setNote("");
+      if (paymentMethod === "bank_transfer") {
+        const createdOrders = data.orders?.length ? data.orders : [data];
+        draftRef.current = {
+          key: currentKey,
+          orders: createdOrders,
+          createdAt: Date.now(),
+        };
+        setPendingCheckoutIds([...selectedIds]);
+        setQrOrders(createdOrders);
+        setNotice("Vui lòng quét mã QR để hoàn tất đặt cọc");
+      } else {
+        draftRef.current = { key: "", orders: [], createdAt: 0 };
+        persistCart(cart.filter((x) => !selectedIds.includes(x.id)));
+        setSelectedIds([]);
+        setNote("");
+        setNotice("Đặt hàng thành công! Vui lòng thanh toán tại showroom.");
+      }
     } catch (error) {
       console.error("Lỗi checkout:", error);
       setNotice(error.message);
@@ -1984,6 +2088,33 @@ function CartPage({
     }
   };
 
+  // và tránh mất đơn nếu webhook ngân hàng vừa bắn về sát lúc bấm Đóng
+  const handleCloseQr = () => {
+    setQrOrders([]);
+    setPendingCheckoutIds([]);
+    setNotice(
+      "Đã đóng mã QR. Chưa ghi nhận đơn hàng — sản phẩm vẫn giữ trong giỏ.",
+    );
+    setTimeout(() => setNotice(""), 3500);
+  };
+
+  const handleAllPaid = (paidMap) => {
+    const paidList = Object.values(paidMap || {});
+    const totalPaid = paidList.reduce(
+      (sum, item) => sum + (Number(item.paid_amount) || 0),
+      0,
+    );
+    const codes = paidList.map((item) => item.order_code).join(", ");
+
+    draftRef.current = { key: "", orders: [], createdAt: 0 };
+    persistCart(cart.filter((x) => !pendingCheckoutIds.includes(x.id)));
+    setPendingCheckoutIds([]);
+    setQrOrders([]);
+    setNote("");
+    setPaymentSuccessInfo({ codes, totalPaid });
+    setNotice("Thanh toán thành công!");
+    setTimeout(() => setNotice(""), 4000);
+  };
   return (
     <div className="cart-page section-pad">
       <div className="page-heading">
@@ -1995,7 +2126,54 @@ function CartPage({
           <br />
           quan tâm.
         </h1>
-        <p>Xem lại danh sách, điều chỉnh số lượng rồi gửi yêu cầu đặt hàng.</p>
+        <p>Tích chọn sản phẩm muốn mua, điều chỉnh số lượng rồi đặt hàng.</p>
+        {paymentSuccessInfo && (
+          <div
+            style={{
+              background: "#f0fdf4",
+              border: "1px solid #86efac",
+              borderRadius: "14px",
+              padding: "18px 20px",
+              marginBottom: "20px",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: "12px",
+            }}
+          >
+            <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+              <CheckCircle2 size={28} color="#16a34a" />
+              <div>
+                <strong
+                  style={{
+                    display: "block",
+                    fontSize: "16px",
+                    color: "#15803d",
+                  }}
+                >
+                  Thanh toán thành công!
+                </strong>
+                <span style={{ fontSize: "13.5px", color: "#166534" }}>
+                  Mã đơn: <b>{paymentSuccessInfo.codes}</b> · Số tiền đã thanh
+                  toán: <b>{fmt(paymentSuccessInfo.totalPaid)}</b>
+                </span>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setPaymentSuccessInfo(null)}
+              style={{
+                border: "none",
+                background: "transparent",
+                color: "#166534",
+                cursor: "pointer",
+                fontWeight: 600,
+              }}
+            >
+              Đóng
+            </button>
+          </div>
+        )}
       </div>
 
       {!cart.length ? (
@@ -2013,68 +2191,159 @@ function CartPage({
       ) : (
         <div className="cart-layout">
           <div className="cart-list">
-            {cart.map((item) => (
-              <article className="cart-item" key={item.id}>
-                <div className="cart-item-img">
-                  <img src={item.image} alt={item.name} />
-                </div>
-                <div className="cart-item-info">
-                  <div className="cart-item-type">
-                    {item.type || item.category || "Sản phẩm"}
-                    {item.year ? ` · ${item.year}` : ""}
-                  </div>
-                  <h3>{item.name}</h3>
-                  {(item.spec || item.power) && (
-                    <div className="spec-row">
-                      {item.spec && <span>{item.spec}</span>}
-                      {item.power && <span>{item.power}</span>}
-                    </div>
-                  )}
-                  <strong className="cart-item-price">
-                    {typeof item.price === "string"
-                      ? item.price
-                      : fmt(item.price)}
-                  </strong>
-                </div>
-                <div className="cart-item-actions">
-                  <div className="qty-control">
-                    <button
-                      aria-label="Giảm"
-                      onClick={() => updateQty(item.id, -1)}
-                    >
-                      <Minus size={14} />
-                    </button>
-                    <span>{item.qty || 1}</span>
-                    <button
-                      aria-label="Tăng"
-                      onClick={() => updateQty(item.id, 1)}
-                    >
-                      <Plus size={14} />
-                    </button>
-                  </div>
-                  <button
-                    className="cart-remove"
-                    onClick={() => removeFromCart(item.id)}
-                    aria-label="Xoá"
+            {/* Thanh chọn tất cả */}
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                padding: "12px 16px",
+                background: "#f8fafc",
+                borderRadius: "12px",
+                border: "1px solid #e2e8f0",
+                marginBottom: "8px",
+              }}
+            >
+              <label
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: "10px",
+                  cursor: "pointer",
+                  fontWeight: 600,
+                  fontSize: "14px",
+                  margin: 0,
+                }}
+              >
+                <input
+                  type="checkbox"
+                  checked={isAllSelected}
+                  onChange={toggleSelectAll}
+                  style={{
+                    width: 17,
+                    height: 17,
+                    accentColor: "#18181b",
+                    cursor: "pointer",
+                  }}
+                />
+                <span>
+                  Chọn tất cả ({selectedIds.length}/{cart.length} sản phẩm)
+                </span>
+              </label>
+
+              {selectedIds.length > 0 && (
+                <button
+                  type="button"
+                  onClick={removeSelected}
+                  style={{
+                    border: "none",
+                    background: "transparent",
+                    color: "#dc2626",
+                    fontSize: "13px",
+                    fontWeight: 600,
+                    cursor: "pointer",
+                  }}
+                >
+                  Xoá đã chọn ({selectedIds.length})
+                </button>
+              )}
+            </div>
+
+            {cart.map((item) => {
+              const isSelected = selectedIds.includes(item.id);
+              return (
+                <article
+                  className="cart-item"
+                  key={item.id}
+                  style={{
+                    opacity: isSelected ? 1 : 0.65,
+                    borderColor: isSelected ? "#18181b" : undefined,
+                  }}
+                >
+                  <label
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      paddingRight: "6px",
+                      cursor: "pointer",
+                    }}
                   >
-                    <Trash2 size={16} />
-                  </button>
-                </div>
-                <div className="cart-item-line">
-                  {fmt(parsePrice(item.price) * (item.qty || 1))}
-                </div>
-              </article>
-            ))}
+                    <input
+                      type="checkbox"
+                      checked={isSelected}
+                      onChange={() => toggleSelectItem(item.id)}
+                      aria-label={`Chọn ${item.name}`}
+                      style={{
+                        width: 18,
+                        height: 18,
+                        accentColor: "#18181b",
+                        cursor: "pointer",
+                      }}
+                    />
+                  </label>
+
+                  <div className="cart-item-img">
+                    <img src={item.image} alt={item.name} />
+                  </div>
+                  <div className="cart-item-info">
+                    <div className="cart-item-type">
+                      {item.type || item.category || "Sản phẩm"}
+                      {item.year ? ` · ${item.year}` : ""}
+                    </div>
+                    <h3>{item.name}</h3>
+                    {(item.spec || item.power) && (
+                      <div className="spec-row">
+                        {item.spec && <span>{item.spec}</span>}
+                        {item.power && <span>{item.power}</span>}
+                      </div>
+                    )}
+                    <strong className="cart-item-price">
+                      {typeof item.price === "string"
+                        ? item.price
+                        : fmt(item.price)}
+                    </strong>
+                  </div>
+                  <div className="cart-item-actions">
+                    <div className="qty-control">
+                      <button
+                        aria-label="Giảm"
+                        onClick={() => updateQty(item.id, -1)}
+                      >
+                        <Minus size={14} />
+                      </button>
+                      <span>{item.qty || 1}</span>
+                      <button
+                        aria-label="Tăng"
+                        onClick={() => updateQty(item.id, 1)}
+                      >
+                        <Plus size={14} />
+                      </button>
+                    </div>
+                    <button
+                      className="cart-remove"
+                      onClick={() => removeFromCart(item.id)}
+                      aria-label="Xoá"
+                    >
+                      <Trash2 size={16} />
+                    </button>
+                  </div>
+                  <div className="cart-item-line">
+                    {fmt(parsePrice(item.price) * (item.qty || 1))}
+                  </div>
+                </article>
+              );
+            })}
           </div>
+
           <aside className="cart-summary">
             <h3>Tóm tắt đặt hàng</h3>
             <div className="summary-row">
-              <span>Số mặt hàng</span>
-              <strong>{cart.reduce((s, x) => s + (x.qty || 1), 0)}</strong>
+              <span>Sản phẩm đã chọn</span>
+              <strong>{selectedQty}</strong>
             </div>
             <div className="summary-row total">
               <span>Tổng thanh toán</span>
-              <strong>{fmt(cartTotal)}</strong>
+              <strong>{fmt(selectedTotal)}</strong>
             </div>
 
             <div style={{ display: "grid", gap: 10, margin: "12px 0" }}>
@@ -2095,10 +2364,10 @@ function CartPage({
                   onChange={(e) => setPaymentMethod(e.target.value)}
                   style={{ width: "100%", marginTop: 4 }}
                 >
-                  <option value="bank_transfer">Chuyển khoản ngân hàng</option>
+                  <option value="bank_transfer">
+                    Chuyển khoản ngân hàng (QR)
+                  </option>
                   <option value="cash">Tiền mặt tại showroom</option>
-                  <option value="vnpay">VNPay</option>
-                  <option value="momo">MoMo</option>
                 </select>
               </label>
               <label style={{ fontSize: 13 }}>
@@ -2115,9 +2384,13 @@ function CartPage({
             <button
               className="btn btn-primary full"
               onClick={checkout}
-              disabled={submitting}
+              disabled={submitting || selectedCart.length === 0}
             >
-              {submitting ? "Đang xử lý..." : "Xác nhận đặt hàng"}
+              {submitting
+                ? "Đang xử lý..."
+                : paymentMethod === "bank_transfer"
+                  ? `Thanh toán chuyển khoản QR (${selectedCart.length})`
+                  : `Xác nhận đặt hàng (${selectedCart.length})`}
             </button>
             <button
               className="btn btn-outline full"
@@ -2130,6 +2403,15 @@ function CartPage({
             </button>
           </aside>
         </div>
+      )}
+
+      {qrOrders.length > 0 && (
+        <QrPaymentModal
+          orders={qrOrders}
+          defaultDepositPercent={20}
+          onClose={handleCloseQr}
+          onAllPaid={handleAllPaid}
+        />
       )}
     </div>
   );
