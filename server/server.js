@@ -16,6 +16,7 @@ const PORT = process.env.PORT || 5000;
 
 app.use(cors());
 app.use(express.json());
+app.use(express.urlencoded({ extended: true, limit: "20mb" }));
 
 const uploadDir = path.join(__dirname, "uploads");
 if (!fs.existsSync(uploadDir)) {
@@ -1242,7 +1243,8 @@ app.get("/api/orders", async (req, res) => {
       // đây nữa — không cần ai phải bấm hủy để "dọn" chúng khỏi danh sách.
       // Nếu cần xem toàn bộ đơn (vd quản lý đơn hẹn trả tiền mặt tại
       // showroom), gọi GET /api/orders?view=all.
-      sql += " AND o.order_status IN ('deposit_paid', 'paid', 'processing', 'completed')";
+      sql +=
+        " AND o.order_status IN ('deposit_paid', 'paid', 'processing', 'completed')";
     }
     if (type) {
       sql += " AND o.order_type = ?";
