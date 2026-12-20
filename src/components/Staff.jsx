@@ -630,6 +630,21 @@ export default function Staff({ user }) {
     }
   };
 
+  const deleteStaff = async (row) => {
+    if (row.user_id === user?.user_id) {
+      setError("Bạn không thể tự xóa tài khoản của chính mình!");
+      return;
+    }
+    if (!window.confirm(`Xóa tài khoản nhân sự "${row.full_name}"? Hành động này không thể hoàn tác.`))
+      return;
+    try {
+      await api(`/api/admin/staff/${row.user_id}`, { method: "DELETE" });
+      await refresh();
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
   const submitModal = async (event) => {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
@@ -1821,13 +1836,6 @@ export default function Staff({ user }) {
                     label: "Ngày tạo",
                     render: (r) => dateTime(r.created_at),
                   },
-                  {
-                    key: "is_active",
-                    label: "Tài khoản",
-                    render: (r) => (
-                      <Pill value={r.is_active ? "success" : "cancelled"} />
-                    ),
-                  },
                 ]}
                 rows={data.customers.filter((r) =>
                   `${r.full_name} ${r.email} ${r.phone}`
@@ -1866,13 +1874,6 @@ export default function Staff({ user }) {
                     ),
                   },
                   { key: "role_name", label: "Vai trò" },
-                  {
-                    key: "is_active",
-                    label: "Trạng thái",
-                    render: (r) => (
-                      <Pill value={r.is_active ? "success" : "cancelled"} />
-                    ),
-                  },
                 ]}
                 rows={data.staff.filter((r) =>
                   `${r.full_name} ${r.email} ${r.role_name}`
@@ -1880,14 +1881,25 @@ export default function Staff({ user }) {
                     .includes(query.toLowerCase()),
                 )}
                 renderActions={(r) => (
-                  <button
-                    className="dash-action"
-                    onClick={() =>
-                      setModal({ type: "reset-pw", targetUser: r })
-                    }
-                  >
-                    Đặt lại MK
-                  </button>
+                  <>
+                    <button
+                      className="dash-action"
+                      onClick={() =>
+                        setModal({ type: "reset-pw", targetUser: r })
+                      }
+                    >
+                      Đặt lại MK
+                    </button>
+                    {r.user_id !== user?.user_id && (
+                      <button
+                        className="dash-action danger"
+                        style={{ color: "#dc2626", borderColor: "#fca5a5" }}
+                        onClick={() => deleteStaff(r)}
+                      >
+                        Xóa
+                      </button>
+                    )}
+                  </>
                 )}
               />
             </section>

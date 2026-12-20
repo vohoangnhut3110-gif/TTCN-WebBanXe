@@ -911,6 +911,50 @@ app.post("/api/admin/staff", async (req, res) => {
   }
 });
 
+app.delete("/api/admin/staff/:id", async (req, res) => {
+  try {
+    const userId = req.params.id;
+
+    const rows = await q(
+      `SELECT u.user_id, r.role_code
+       FROM users u
+       JOIN roles r ON u.role_id = r.role_id
+       WHERE u.user_id = ?
+       LIMIT 1`,
+      [userId],
+    );
+
+    if (!rows.length) {
+      return res.status(404).json({ message: "Không tìm thấy tài khoản nhân sự!" });
+    }
+
+    if (rows[0].role_code === "customer") {
+      return res
+        .status(400)
+        .json({ message: "Không thể xóa tài khoản khách hàng tại mục này!" });
+    }
+
+    const result = await q("DELETE FROM users WHERE user_id = ?", [userId]);
+
+    if (result.affectedRows === 0) {
+      return res.status(404).json({ message: "Không tìm thấy tài khoản nhân sự!" });
+    }
+
+    return res.json({ message: "Xóa tài khoản nhân sự thành công!" });
+  } catch (err) {
+    console.error("Lỗi xóa tài khoản nhân sự:", err);
+    if (err.code === "ER_ROW_IS_REFERENCED_2" || err.code === "ER_ROW_IS_REFERENCED") {
+      return res.status(409).json({
+        message:
+          "Không thể xóa vì tài khoản này đang được tham chiếu trong đơn hàng/lịch hẹn khác.",
+      });
+    }
+    return res
+      .status(500)
+      .json({ message: "Lỗi máy chủ khi xóa tài khoản nhân sự!", error: err.message });
+  }
+});
+
 app.patch("/api/admin/users/:id/password", async (req, res) => {
   try {
     const userId = req.params.id;
