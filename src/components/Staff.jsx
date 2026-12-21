@@ -25,6 +25,7 @@ import {
 import "./dashboard.css";
 
 const API = import.meta.env.VITE_API_URL || "";
+const OVERDUE_DAYS = 3;
 
 const money = (value) =>
   new Intl.NumberFormat("vi-VN", {
@@ -37,6 +38,23 @@ const dateTime = (value) => {
   if (!value) return "—";
   const d = new Date(value);
   return Number.isNaN(d.getTime()) ? String(value) : d.toLocaleString("vi-VN");
+};
+
+const isOrderOverdue = (order) => {
+  if (!order?.created_at) return false;
+  const created = new Date(order.created_at).getTime();
+  if (Number.isNaN(created)) return false;
+  return Date.now() - created >= OVERDUE_DAYS * 24 * 60 * 60 * 1000;
+};
+
+const getActorUserId = (user) => {
+  if (user?.user_id) return String(user.user_id);
+  try {
+    const saved = JSON.parse(localStorage.getItem("neuralAutoUser") || "null");
+    return saved?.user_id ? String(saved.user_id) : "";
+  } catch {
+    return "";
+  }
 };
 
 const orderTypeText = (value) =>
@@ -96,6 +114,7 @@ const statusText = (value) =>
     quoted: "Đã báo giá",
     converted: "Đã chuyển đổi",
     closed: "Đã đóng",
+    awaiting_payment: "Chờ thanh toán QR",
     pending: "Chờ xử lý",
     confirmed: "Đã xác nhận",
     in_progress: "Đang thực hiện",
@@ -142,8 +161,8 @@ const getOrderMoney = (order) => {
     paid === 0 && rawRemaining === 0 && total > 0 ? total : rawRemaining;
 
   let payStatus = order.payment_status;
-  if (!payStatus) {
-    if (total > 0 && remaining === 0) payStatus = "paid";
+  if (payStatus !== "refunded") {
+    if (total > 0 && paid >= total) payStatus = "paid";
     else if (paid > 0) payStatus = "deposited";
     else payStatus = "unpaid";
   }
@@ -214,9 +233,14 @@ const ROLE_NAMES = {
 };
 
 async function api(path, options = {}) {
+  const storedUserId = getActorUserId(null);
   const response = await fetch(`${API}${path}`, {
     ...options,
-    headers: { "Content-Type": "application/json", ...(options.headers || {}) },
+    headers: {
+      "Content-Type": "application/json",
+      ...(storedUserId ? { "x-user-id": storedUserId } : {}),
+      ...(options.headers || {}),
+    },
   });
   const data = await response.json().catch(() => ({}));
   if (!response.ok)
@@ -301,6 +325,8 @@ function Pill({ value }) {
 
 export default function Staff({ user }) {
   const role = user?.role === "sale" ? "sales" : user?.role;
+  const isAdmin = role === "admin";
+  const canCollectPayment = role === "admin" || role === "sales";
   const config = ROLE_CONFIG[role];
   const [tab, setTab] = useState(config?.tabs?.[0]?.[0] || "overview");
   const [data, setData] = useState({
@@ -318,6 +344,7 @@ export default function Staff({ user }) {
   const [orderCategoryFilter, setOrderCategoryFilter] = useState("all");
   const [modal, setModal] = useState(null);
   const [depositInput, setDepositInput] = useState("");
+  const [paymentMethodInput, setPaymentMethodInput] = useState("cash");
   const [saving, setSaving] = useState(false);
 
   const load = useCallback(async () => {
@@ -445,7 +472,7 @@ export default function Staff({ user }) {
 
   const filteredCategoryMoney = useMemo(() => {
     return filteredOrdersByCategory
-      .filter((o) => o.order_status !== "cancelled")
+      .filter((o) => !["cancelled", "refunded"].includes(o.order_status))
       .reduce(
         (acc, order) => {
           const { total, paid, remaining } = getOrderMoney(order);
@@ -470,7 +497,13 @@ export default function Staff({ user }) {
 
   // Tổng hợp doanh thu thực tế từ đơn hàng (bao gồm cả tiền đặt cọc + tiền thanh toán đủ)
   const validOrders = useMemo(
-    () => data.orders.filter((o) => o.order_status !== "cancelled"),
+    () =>
+      data.orders.filter(
+        (o) =>
+          !["cancelled", "refunded", "awaiting_payment"].includes(
+            o.order_status,
+          ),
+      ),
     [data.orders],
   );
 
@@ -590,26 +623,104 @@ export default function Staff({ user }) {
         ? Math.min(remaining, Math.round(remaining * 0.2) || remaining)
         : 0;
     setDepositInput(String(defaultDeposit));
+    setPaymentMethodInput("cash");
     setModal({ type: "order-payment", order });
   };
 
-  const recordOrderPayment = async (order, amount, note = "") => {
+  const recordOrderPayment = async (
+    order,
+    amount,
+    note = "",
+    paymentMethod = "cash",
+  ) => {
+    if (!canCollectPayment) {
+      setError("Chỉ tài khoản Sales hoặc Admin mới được thu tiền đơn hàng!");
+      return;
+    }
+
+    const actorUserId = getActorUserId(user);
+    if (!actorUserId) {
+      setError(
+        "Phiên đăng nhập thiếu user_id, vui lòng đăng xuất rồi đăng nhập lại!",
+      );
+      return;
+    }
+
+    const { remaining } = getOrderMoney(order);
     const payAmount = Number(amount) || 0;
     if (payAmount <= 0) {
       setError("Số tiền thanh toán phải lớn hơn 0!");
       return;
     }
+    if (remaining > 0 && payAmount > remaining) {
+      setError(`Số tiền thu vượt quá số tiền còn lại (${money(remaining)})!`);
+      return;
+    }
+
     setSaving(true);
     setError("");
     try {
       await api(`/api/orders/${order.order_id}/payment`, {
         method: "PUT",
+        headers: { "x-user-id": actorUserId },
         body: JSON.stringify({
           amount: payAmount,
+          payment_method: paymentMethod || "cash",
           note: note || undefined,
         }),
       });
       setModal(null);
+      await refresh();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const deleteOrder = async (order) => {
+    if (!isAdmin) {
+      setError("Chỉ tài khoản Admin mới có quyền xóa đơn hàng đặt cọc!");
+      return;
+    }
+
+    const actorUserId = getActorUserId(user);
+    if (!actorUserId) {
+      setError(
+        "Phiên đăng nhập thiếu user_id, vui lòng đăng xuất rồi đăng nhập lại!",
+      );
+      return;
+    }
+
+    const { paid } = getOrderMoney(order);
+    if (
+      !["pending", "awaiting_payment"].includes(order.order_status) ||
+      paid > 0
+    ) {
+      setError(
+        "Chỉ được xóa đơn hàng chưa phát sinh thanh toán (khách chưa đặt cọc/đóng tiền).",
+      );
+      return;
+    }
+
+    const overdueNote = isOrderOverdue(order)
+      ? ` (đã quá hạn > ${OVERDUE_DAYS} ngày)`
+      : "";
+    if (
+      !window.confirm(
+        `Xóa vĩnh viễn đơn hàng "${order.order_code}"${overdueNote}? Hành động này không thể hoàn tác.`,
+      )
+    ) {
+      return;
+    }
+
+    setSaving(true);
+    setError("");
+    try {
+      await api(`/api/orders/${order.order_id}`, {
+        method: "DELETE",
+        headers: { "x-user-id": actorUserId },
+      });
       await refresh();
     } catch (err) {
       setError(err.message);
@@ -635,7 +746,11 @@ export default function Staff({ user }) {
       setError("Bạn không thể tự xóa tài khoản của chính mình!");
       return;
     }
-    if (!window.confirm(`Xóa tài khoản nhân sự "${row.full_name}"? Hành động này không thể hoàn tác.`))
+    if (
+      !window.confirm(
+        `Xóa tài khoản nhân sự "${row.full_name}"? Hành động này không thể hoàn tác.`,
+      )
+    )
       return;
     try {
       await api(`/api/admin/staff/${row.user_id}`, { method: "DELETE" });
@@ -656,6 +771,7 @@ export default function Staff({ user }) {
           modal.order,
           Number(depositInput || values.amount),
           values.note,
+          paymentMethodInput,
         );
         return;
       } else if (modal?.type === "new-staff") {
@@ -723,9 +839,6 @@ export default function Staff({ user }) {
   );
   const pendingAppointments = scopedAppointments.filter((r) =>
     ["pending", "confirmed", "in_progress"].includes(r.appointment_status),
-  );
-  const successfulPayments = data.payments.filter(
-    (p) => p.payment_status === "success",
   );
   const pendingPayments = data.payments.filter(
     (p) => p.payment_status === "pending",
@@ -868,48 +981,84 @@ export default function Staff({ user }) {
     {
       key: "created_at",
       label: "Ngày tạo",
-      render: (r) => dateTime(r.created_at),
+      render: (r) => {
+        const { paid } = getOrderMoney(r);
+        const showOverdue =
+          ["pending", "awaiting_payment"].includes(r.order_status) &&
+          paid === 0 &&
+          isOrderOverdue(r);
+        return (
+          <div>
+            <span>{dateTime(r.created_at)}</span>
+            {showOverdue && (
+              <div
+                style={{
+                  fontSize: "11px",
+                  fontWeight: 600,
+                  color: "#dc2626",
+                  marginTop: "2px",
+                }}
+              >
+                Quá hạn &gt; {OVERDUE_DAYS} ngày
+              </div>
+            )}
+          </div>
+        );
+      },
     },
   ];
 
   const renderOrderActions = (r) => {
-    if (r.order_status === "cancelled") return null;
-    const { total, remaining } = getOrderMoney(r);
+    if (["cancelled", "refunded"].includes(r.order_status)) return null;
+    const { total, paid, remaining } = getOrderMoney(r);
+    const isUnpaidOrder =
+      ["pending", "awaiting_payment"].includes(r.order_status) && paid === 0;
+    const overdue = isUnpaidOrder && isOrderOverdue(r);
 
     return (
       <>
-        {remaining > 0 && (
+        {canCollectPayment && remaining > 0 && (
           <>
             <button
               className="dash-action"
+              disabled={saving}
               onClick={() => openOrderPaymentModal(r)}
             >
               Thu cọc
             </button>
             <button
               className="dash-action success"
+              disabled={saving}
               onClick={() =>
-                recordOrderPayment(r, remaining, "Thanh toán đủ 100%")
+                recordOrderPayment(r, remaining, "Thanh toán đủ 100%", "cash")
               }
             >
               Thu đủ
             </button>
           </>
         )}
-        {r.order_status === "pending" && (
-          <button
-            className="dash-action"
-            onClick={() => updateOrderStatus(r, "confirmed")}
-          >
-            Xác nhận
-          </button>
-        )}
         {r.order_status !== "completed" && total > 0 && remaining === 0 && (
           <button
             className="dash-action success"
+            disabled={saving}
             onClick={() => updateOrderStatus(r, "completed")}
           >
             Hoàn tất
+          </button>
+        )}
+        {isAdmin && isUnpaidOrder && (
+          <button
+            className="dash-action danger"
+            disabled={saving}
+            style={{ color: "#dc2626", borderColor: "#fca5a5" }}
+            title={
+              overdue
+                ? `Đơn hàng đã quá hạn hơn ${OVERDUE_DAYS} ngày`
+                : "Xóa đơn chưa thanh toán"
+            }
+            onClick={() => deleteOrder(r)}
+          >
+            {overdue ? "Xóa đơn (Quá hạn)" : "Xóa đơn"}
           </button>
         )}
       </>
@@ -1805,7 +1954,10 @@ export default function Staff({ user }) {
                 <DataTable
                   columns={orderColumns}
                   rows={scopedOrders.filter(
-                    (o) => o.order_status !== "cancelled",
+                    (o) =>
+                      !["cancelled", "refunded", "awaiting_payment"].includes(
+                        o.order_status,
+                      ),
                   )}
                   renderActions={renderOrderActions}
                   empty="Chưa có dữ liệu doanh thu đơn hàng."
@@ -2041,6 +2193,20 @@ export default function Staff({ user }) {
                     </div>
 
                     <label>
+                      Phương thức thu
+                      <select
+                        name="payment_method"
+                        value={paymentMethodInput}
+                        onChange={(e) => setPaymentMethodInput(e.target.value)}
+                      >
+                        <option value="cash">Tiền mặt tại showroom</option>
+                        <option value="bank_transfer">
+                          Chuyển khoản ngân hàng
+                        </option>
+                      </select>
+                    </label>
+
+                    <label>
                       Số tiền khách đóng lần này (VNĐ)
                       <input
                         name="amount"
@@ -2076,7 +2242,7 @@ export default function Staff({ user }) {
                       Ghi chú giao dịch
                       <input
                         name="note"
-                        placeholder="Ví dụ: Khách chuyển khoản cọc giữ xe"
+                        placeholder="Ví dụ: Khách đóng tiền cọc tại showroom"
                       />
                     </label>
                   </>
