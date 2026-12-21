@@ -1786,6 +1786,148 @@ function ContactSection({ navigate, standalone = false }) {
 }
 
 function AuthModal({ mode, setMode, onClose, onSubmit }) {
+  const emptyErrors = {
+    form: "",
+    identifier: "",
+    name: "",
+    phone: "",
+    email: "",
+    password: "",
+  };
+
+  const [errors, setErrors] = useState(emptyErrors);
+  const identifierRef = useRef(null);
+  const nameRef = useRef(null);
+  const phoneRef = useRef(null);
+  const emailRef = useRef(null);
+  const passwordRef = useRef(null);
+
+  useEffect(() => {
+    setErrors({
+      form: "",
+      identifier: "",
+      name: "",
+      phone: "",
+      email: "",
+      password: "",
+    });
+  }, [mode]);
+
+  const handleFormSubmit = (e) => {
+    e.preventDefault();
+    const form = new FormData(e.currentTarget);
+    const password = String(form.get("password") || "");
+    const trimmedPassword = password.trim();
+
+    if (mode === "login") {
+      const identifier = String(form.get("identifier") || "").trim();
+
+      if (!identifier && !trimmedPassword) {
+        setErrors({
+          ...emptyErrors,
+          form: "Vui lòng nhập tài khoản và mật khẩu",
+        });
+        identifierRef.current?.focus();
+        return;
+      }
+
+      if (!identifier) {
+        setErrors({
+          ...emptyErrors,
+          identifier: "Vui lòng nhập số điện thoại hoặc email",
+        });
+        identifierRef.current?.focus();
+        return;
+      }
+
+      if (!trimmedPassword) {
+        setErrors({
+          ...emptyErrors,
+          password: "Vui lòng nhập mật khẩu",
+        });
+        passwordRef.current?.focus();
+        return;
+      }
+
+      setErrors(emptyErrors);
+      onSubmit(e);
+      return;
+    }
+
+    // Chế độ đăng ký
+    const name = String(form.get("name") || "").trim();
+    const phone = String(form.get("phone") || "").trim();
+    const email = String(form.get("email") || "").trim();
+
+    if (!name && !phone && !email && !trimmedPassword) {
+      setErrors({
+        ...emptyErrors,
+        form: "Vui lòng nhập đầy đủ thông tin đăng ký",
+      });
+      nameRef.current?.focus();
+      return;
+    }
+
+    const nextErrors = { ...emptyErrors };
+
+    if (!name) {
+      nextErrors.name = "Vui lòng nhập họ và tên";
+    }
+
+    if (!phone) {
+      nextErrors.phone = "Vui lòng nhập số điện thoại";
+    } else if (!/^\d{10}$/.test(phone)) {
+      nextErrors.phone = "Số điện thoại phải gồm đúng 10 chữ số";
+    }
+
+    if (!email) {
+      nextErrors.email = "Vui lòng nhập email";
+    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      nextErrors.email = "Email không đúng định dạng";
+    }
+
+    if (!trimmedPassword) {
+      nextErrors.password = "Vui lòng nhập mật khẩu";
+    } else if (trimmedPassword.length < 6) {
+      nextErrors.password = "Mật khẩu phải có ít nhất 6 ký tự";
+    }
+
+    const firstInvalidField = ["name", "phone", "email", "password"].find(
+      (field) => nextErrors[field],
+    );
+
+    if (firstInvalidField) {
+      setErrors(nextErrors);
+      const refMap = {
+        name: nameRef,
+        phone: phoneRef,
+        email: emailRef,
+        password: passwordRef,
+      };
+      refMap[firstInvalidField].current?.focus();
+      return;
+    }
+
+    setErrors(emptyErrors);
+    onSubmit(e);
+  };
+
+  const clearError = (field) => {
+    setErrors((prev) =>
+      prev.form || prev[field] ? { ...prev, form: "", [field]: "" } : prev,
+    );
+  };
+
+  const errorTextStyle = {
+    display: "block",
+    color: "#dc2626",
+    fontSize: "13px",
+    fontWeight: 500,
+    marginTop: "6px",
+  };
+
+  const hasError = (field) => Boolean(errors.form || errors[field]);
+
   return (
     <motion.div
       className="modal-backdrop"
@@ -1822,26 +1964,51 @@ function AuthModal({ mode, setMode, onClose, onSubmit }) {
             ? "Đăng nhập để tiếp tục trải nghiệm."
             : "Tạo tài khoản để kết nối với Neural Auto."}
         </p>
-        <form onSubmit={onSubmit}>
+        <form onSubmit={handleFormSubmit} noValidate>
           {mode === "login" ? (
             <label>
               Số điện thoại hoặc Email
               <input
+                ref={identifierRef}
                 name="identifier"
                 required
                 type="text"
                 placeholder="Nhập SĐT (0912...) hoặc email@example.com"
+                onChange={() => clearError("identifier")}
+                style={
+                  hasError("identifier")
+                    ? { borderBottomColor: "#dc2626" }
+                    : undefined
+                }
               />
+              {errors.identifier && (
+                <span style={errorTextStyle}>{errors.identifier}</span>
+              )}
             </label>
           ) : (
             <>
               <label>
                 Họ và tên
-                <input name="name" required placeholder="Nguyễn Văn A" />
+                <input
+                  ref={nameRef}
+                  name="name"
+                  required
+                  placeholder="Nguyễn Văn A"
+                  onChange={() => clearError("name")}
+                  style={
+                    hasError("name")
+                      ? { borderBottomColor: "#dc2626" }
+                      : undefined
+                  }
+                />
+                {errors.name && (
+                  <span style={errorTextStyle}>{errors.name}</span>
+                )}
               </label>
               <label>
                 Số điện thoại
                 <input
+                  ref={phoneRef}
                   name="phone"
                   required
                   type="tel"
@@ -1849,30 +2016,76 @@ function AuthModal({ mode, setMode, onClose, onSubmit }) {
                   title="Vui lòng nhập đúng 10 chữ số"
                   placeholder="Ví dụ: 0912345678"
                   maxLength="10"
+                  onChange={() => clearError("phone")}
+                  style={
+                    hasError("phone")
+                      ? { borderBottomColor: "#dc2626" }
+                      : undefined
+                  }
                 />
+                {errors.phone && (
+                  <span style={errorTextStyle}>{errors.phone}</span>
+                )}
               </label>
               <label>
                 Email
                 <input
+                  ref={emailRef}
                   name="email"
                   required
                   type="email"
                   placeholder="email@example.com"
+                  onChange={() => clearError("email")}
+                  style={
+                    hasError("email")
+                      ? { borderBottomColor: "#dc2626" }
+                      : undefined
+                  }
                 />
+                {errors.email && (
+                  <span style={errorTextStyle}>{errors.email}</span>
+                )}
               </label>
             </>
           )}
           <label>
             Mật khẩu
             <input
+              ref={passwordRef}
               name="password"
               required
               type="password"
               minLength="6"
               placeholder="Ít nhất 6 ký tự"
+              onChange={() => clearError("password")}
+              style={
+                hasError("password")
+                  ? { borderBottomColor: "#dc2626" }
+                  : undefined
+              }
             />
+            {errors.password && (
+              <span style={errorTextStyle}>{errors.password}</span>
+            )}
           </label>
-          <button className="btn btn-dark submit-btn">
+          {errors.form && (
+            <div
+              role="alert"
+              style={{
+                color: "#dc2626",
+                background: "#fef2f2",
+                border: "1px solid #fecaca",
+                borderRadius: "10px",
+                padding: "10px 12px",
+                margin: "4px 0",
+                fontSize: "13.5px",
+                fontWeight: 500,
+              }}
+            >
+              {errors.form}
+            </div>
+          )}
+          <button type="submit" className="btn btn-dark submit-btn">
             {mode === "login" ? "Đăng nhập" : "Tạo tài khoản"}{" "}
             <ArrowUpRight size={16} />
           </button>

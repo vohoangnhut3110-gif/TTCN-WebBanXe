@@ -135,27 +135,52 @@ app.post("/api/auth/register", async (req, res) => {
   try {
     const { name, email, password, phone } = req.body;
 
-    if (!name || !email || !password || !phone) {
+    const cleanName = String(name || "").trim();
+    const cleanPhone = String(phone || "").trim();
+    const cleanEmail = String(email || "")
+      .trim()
+      .toLowerCase();
+    const rawPassword = String(password || "");
+    const trimmedPassword = rawPassword.trim();
+
+    const missing = [];
+    if (!cleanName) missing.push("họ và tên");
+    if (!cleanPhone) missing.push("số điện thoại");
+    if (!cleanEmail) missing.push("email");
+    if (!trimmedPassword) missing.push("mật khẩu");
+
+    if (missing.length === 4) {
       return res
         .status(400)
-        .json({ message: "Vui lòng nhập đầy đủ thông tin (bao gồm SĐT)!" });
+        .json({ message: "Vui lòng nhập đầy đủ thông tin đăng ký" });
+    }
+
+    if (missing.length > 0) {
+      return res
+        .status(400)
+        .json({ message: `Vui lòng nhập ${missing.join(", ")}` });
     }
 
     const phoneRegex = /^\d{10}$/;
-    if (!phoneRegex.test(phone)) {
+    if (!phoneRegex.test(cleanPhone)) {
       return res
         .status(400)
-        .json({ message: "Số điện thoại không hợp lệ (phải đúng 10 chữ số)!" });
+        .json({ message: "Số điện thoại phải gồm đúng 10 chữ số!" });
     }
 
-    if (password.length < 6) {
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!emailRegex.test(cleanEmail)) {
+      return res.status(400).json({ message: "Email không đúng định dạng!" });
+    }
+
+    if (trimmedPassword.length < 6) {
       return res
         .status(400)
         .json({ message: "Mật khẩu phải có ít nhất 6 ký tự!" });
     }
 
     const existing = await q("SELECT user_id FROM users WHERE email = ?", [
-      email.trim().toLowerCase(),
+      cleanEmail,
     ]);
     if (existing.length > 0) {
       return res.status(409).json({ message: "Email đã được đăng ký!" });
@@ -170,26 +195,20 @@ app.post("/api/auth/register", async (req, res) => {
         .json({ message: "Chưa cấu hình role customer trong DB!" });
     }
 
-    const passwordHash = await bcrypt.hash(password, 10);
+    const passwordHash = await bcrypt.hash(rawPassword, 10);
     const result = await q(
       `INSERT INTO users (role_id, full_name, email, phone, password_hash)
        VALUES (?, ?, ?, ?, ?)`,
-      [
-        roles[0].role_id,
-        name.trim(),
-        email.trim().toLowerCase(),
-        phone.trim(),
-        passwordHash,
-      ],
+      [roles[0].role_id, cleanName, cleanEmail, cleanPhone, passwordHash],
     );
 
     return res.status(201).json({
       message: "Đăng ký thành công!",
       user: {
         user_id: result.insertId,
-        name: name.trim(),
-        email: email.trim().toLowerCase(),
-        phone: phone.trim(),
+        name: cleanName,
+        email: cleanEmail,
+        phone: cleanPhone,
         role: "customer",
       },
     });
@@ -221,10 +240,23 @@ app.post("/api/auth/login", async (req, res) => {
       phoneOrEmail ||
       username;
 
-    if (!rawLogin || !String(rawLogin).trim() || !password) {
+    const hasLogin = Boolean(rawLogin && String(rawLogin).trim());
+    const hasPassword = Boolean(password && String(password).trim());
+
+    if (!hasLogin && !hasPassword) {
       return res
         .status(400)
-        .json({ message: "Vui lòng nhập email và mật khẩu!" });
+        .json({ message: "Vui lòng nhập tài khoản và mật khẩu" });
+    }
+
+    if (!hasLogin) {
+      return res
+        .status(400)
+        .json({ message: "Vui lòng nhập số điện thoại hoặc email" });
+    }
+
+    if (!hasPassword) {
+      return res.status(400).json({ message: "Vui lòng nhập mật khẩu" });
     }
 
     const loginValue = String(rawLogin).trim().toLowerCase();
@@ -925,7 +957,9 @@ app.delete("/api/admin/staff/:id", async (req, res) => {
     );
 
     if (!rows.length) {
-      return res.status(404).json({ message: "Không tìm thấy tài khoản nhân sự!" });
+      return res
+        .status(404)
+        .json({ message: "Không tìm thấy tài khoản nhân sự!" });
     }
 
     if (rows[0].role_code === "customer") {
@@ -937,21 +971,27 @@ app.delete("/api/admin/staff/:id", async (req, res) => {
     const result = await q("DELETE FROM users WHERE user_id = ?", [userId]);
 
     if (result.affectedRows === 0) {
-      return res.status(404).json({ message: "Không tìm thấy tài khoản nhân sự!" });
+      return res
+        .status(404)
+        .json({ message: "Không tìm thấy tài khoản nhân sự!" });
     }
 
     return res.json({ message: "Xóa tài khoản nhân sự thành công!" });
   } catch (err) {
     console.error("Lỗi xóa tài khoản nhân sự:", err);
-    if (err.code === "ER_ROW_IS_REFERENCED_2" || err.code === "ER_ROW_IS_REFERENCED") {
+    if (
+      err.code === "ER_ROW_IS_REFERENCED_2" ||
+      err.code === "ER_ROW_IS_REFERENCED"
+    ) {
       return res.status(409).json({
         message:
           "Không thể xóa vì tài khoản này đang được tham chiếu trong đơn hàng/lịch hẹn khác.",
       });
     }
-    return res
-      .status(500)
-      .json({ message: "Lỗi máy chủ khi xóa tài khoản nhân sự!", error: err.message });
+    return res.status(500).json({
+      message: "Lỗi máy chủ khi xóa tài khoản nhân sự!",
+      error: err.message,
+    });
   }
 });
 
@@ -1597,7 +1637,13 @@ app.post("/api/webhooks/payment", async (req, res) => {
            order_status = ?,
            payment_status = ?
        WHERE order_id = ?`,
-      [newPaid, newRemaining, nextOrderStatus, nextPaymentStatus, order.order_id],
+      [
+        newPaid,
+        newRemaining,
+        nextOrderStatus,
+        nextPaymentStatus,
+        order.order_id,
+      ],
     );
 
     await q(
