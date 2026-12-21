@@ -192,7 +192,6 @@ const ROLE_CONFIG = {
     tabs: [
       ["overview", "Tổng quan", LayoutDashboard],
       ["consultations", "Khách cần tư vấn", Users],
-      ["appointments", "Lịch lái thử / hẹn", CalendarDays],
       ["orders", "Đơn hàng & đặt cọc", ShoppingCart],
     ],
   },
@@ -357,7 +356,7 @@ export default function Staff({ user }) {
         requests.push(api(path).then((value) => [key, value]));
       if (["admin", "sales"].includes(role))
         add("consultations", "/api/consultations");
-      if (["admin", "sales", "technician"].includes(role))
+      if (["admin", "technician"].includes(role))
         add("appointments", "/api/appointments");
       if (["admin", "accountant", "sales"].includes(role))
         add("orders", "/api/orders");
@@ -417,16 +416,11 @@ export default function Staff({ user }) {
   }, [data.consultations, role, user, query]);
 
   const scopedAppointments = useMemo(() => {
+    if (!["admin", "technician"].includes(role)) return [];
     let rows = data.appointments;
     if (role === "technician") {
       rows = rows.filter(
         (r) => Number(r.assigned_employee_id) === Number(user?.user_id),
-      );
-    } else if (role === "sales") {
-      rows = rows.filter(
-        (r) =>
-          r.appointment_type === "test_ride" ||
-          Number(r.assigned_employee_id) === Number(user?.user_id),
       );
     }
     return rows.filter((r) =>
@@ -1210,12 +1204,6 @@ export default function Staff({ user }) {
                     detail="Yêu cầu đã thành cơ hội bán hàng"
                     tone="green"
                   />
-                  <Metric
-                    icon={CalendarDays}
-                    label="LỊCH HẸN"
-                    value={scopedAppointments.length}
-                    detail="Lái thử và lịch được phân công"
-                  />
                 </div>
               )}
 
@@ -1626,7 +1614,7 @@ export default function Staff({ user }) {
             </section>
           )}
 
-          {tab === "appointments" && (
+          {tab === "appointments" && ["admin", "technician"].includes(role) && (
             <section className="dash-panel">
               <DataTable
                 columns={[

@@ -491,7 +491,6 @@ export default function App() {
             transmission: c.transmission || "Đang cập nhật",
             fuel: c.fuel_type || "Đang cập nhật",
             seats: c.seat_count ? `${c.seat_count} chỗ` : "Đang cập nhật",
-            testRide: Boolean(c.is_test_ride_available),
             shortDescription: c.short_description || "",
             description: c.description || "",
             power: c.seat_count ? `${c.seat_count} chỗ` : "",
@@ -499,7 +498,7 @@ export default function App() {
             image:
               c.image_url ||
               "https://images.unsplash.com/photo-1614200187524-dc4b892acabf?auto=format&fit=crop&w=1000&q=85",
-            tag: c.is_test_ride_available ? "Lái thử" : "Mới về",
+            tag: "Mới về",
           })),
         );
       }
@@ -1402,14 +1401,10 @@ function ProductDetailModal({ product, onClose, onAddToCart, onBookService }) {
                 </div>
               </div>
               <div className="dl-bento-item">
-                <ShieldCheck size={20} />
+                <CalendarDays size={20} />
                 <div>
-                  <span>Lái thử</span>
-                  <strong>
-                    {product.testRide
-                      ? "Hỗ trợ tại showroom"
-                      : "Liên hệ tư vấn"}
-                  </strong>
+                  <span>Năm sản xuất</span>
+                  <strong>{product.year}</strong>
                 </div>
               </div>
               <div className="dl-bento-item">
@@ -1456,23 +1451,28 @@ function ProductDetailModal({ product, onClose, onAddToCart, onBookService }) {
             <p>{descParagraph}</p>
           </div>
 
-          <div className="dl-modal-actions">
+          <div
+            className="dl-modal-actions"
+            style={isCar ? { gridTemplateColumns: "1fr" } : undefined}
+          >
             <button
               type="button"
               className="dl-btn-primary"
               onClick={() => onAddToCart(product)}
             >
               <ShoppingBag size={17} />
-              {isCar ? "Thêm vào giỏ hàng" : "Thêm vào giỏ hàng"}
+              Thêm vào giỏ hàng
             </button>
-            <button
-              type="button"
-              className="dl-btn-secondary"
-              onClick={onBookService}
-            >
-              <CalendarDays size={17} />
-              {isCar ? "Đặt lịch lái thử" : "Đặt lịch lắp đặt"}
-            </button>
+            {!isCar && (
+              <button
+                type="button"
+                className="dl-btn-secondary"
+                onClick={onBookService}
+              >
+                <CalendarDays size={17} />
+                Đặt lịch lắp đặt
+              </button>
+            )}
           </div>
         </div>
       </motion.div>
